@@ -1,0 +1,754 @@
+import { splitWords } from './recitation/arabic.js';
+import { RecitationSession, STATUS } from './recitation/session.js';
+import { SpeechTracker } from './recitation/speech.js';
+
+// ---------------------------------------------------------------- helpers
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toArabicDigits = (n) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem(`noor.${key}`); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(`noor.${key}`, JSON.stringify(value)); } catch { /* storage unavailable */ }
+  },
+};
+
+async function api(path) {
+  const res = await fetch(path);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { status: res.status });
+  return body;
+}
+
+function toast(message, type = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${type ? `toast--${type}` : ''}`;
+  el.textContent = message;
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), type === 'error' ? 6000 : 3500);
+}
+
+const icons = {
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  notes: '<svg viewBox="0 0 24 24"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>',
+};
+
+// ---------------------------------------------------------------- state
+const defaults = { translation: 'en', notesLang: 'en', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy' };
+const state = {
+  settings: { ...defaults, ...store.get('settings', {}) },
+  surahs: [],
+  surah: null,
+  words: [],          // [{text, surah, ayah}] for the open surah
+  ayahStart: [],      // ayahStart[ayah] = first word index
+  wordEls: [],
+  session: null,
+  tracker: null,
+  listening: false,
+  lastSpeechAt: 0,
+  stuckCount: 0,
+  previewMarked: [],
+  currentEl: null,
+  ai: false,
+  drawer: null,       // {surah, ayah, tab, lang}
+  playing: null,      // {surah, ayah, continuous}
+};
+const surahCache = new Map();
+
+function saveSettings() { store.set('settings', state.settings); applySettings(); }
+function applySettings() {
+  const root = document.documentElement;
+  if (state.settings.theme === 'auto') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', state.settings.theme);
+  root.style.setProperty('--quran-size', `${state.settings.fontSize}px`);
+}
+
+// ---------------------------------------------------------------- sidebar
+function renderSurahList(filter = '') {
+  const q = filter.trim().toLowerCase();
+  const items = state.surahs.filter((s) => !q
+    || String(s.number) === q
+    || s.transliteration.toLowerCase().replace(/[^a-z]/g, '').includes(q.replace(/[^a-z]/g, '') || '\u0000')
+    || s.translation.toLowerCase().includes(q)
+    || s.name.includes(filter.trim()));
+  $('#surahList').innerHTML = items.map((s) => `
+    <a class="surah-item ${state.surah?.number === s.number ? 'is-active' : ''}" href="#/surah/${s.number}" data-n="${s.number}">
+      <span class="num-badge">${s.number}</span>
+      <span class="meta"><b>${esc(s.transliteration)}</b><small>${esc(s.translation)} · ${s.verses} ayahs</small></span>
+      <span class="ar">${esc(s.name)}</span>
+    </a>`).join('') || '<div class="empty">No surah found</div>';
+}
+
+function closeSidebar() { $('#sidebar').classList.remove('is-open'); $('#scrim').classList.remove('is-open'); }
+
+// ---------------------------------------------------------------- views
+function renderHome() {
+  stopRecitation(false);
+  state.surah = null;
+  renderSurahList($('#search').value);
+  const last = store.get('lastRead', null);
+  const history = store.get('history', []);
+  const picks = [1, 36, 67, 18, 55, 112].map((n) => state.surahs[n - 1]).filter(Boolean);
+  const totalWords = history.reduce((a, h) => a + h.total, 0);
+  const avg = history.length ? Math.round(history.reduce((a, h) => a + h.accuracy, 0) / history.length) : 0;
+
+  $('#view').innerHTML = `
+    <section class="welcome">
+      <div class="kicker">As-salamu alaykum</div>
+      <h1>Recite, and Noor will follow along</h1>
+      <p>Pick a surah and press <b>Recite</b>. Every word you say lights up; a wrong or forgotten word is shown straight away, and if you get stuck the next word is gently revealed. Tap <b>Notes</b> on any ayah for colourful study notes from classical tafsir.</p>
+      <div class="ar-verse">وَرَتِّلِ ٱلۡقُرۡءَانَ تَرۡتِيلًا<small>“And recite the Quran with measured recitation.” — Al-Muzzammil 73:4</small></div>
+    </section>
+
+    ${last ? `
+      <h2 class="section-title">Continue</h2>
+      <a class="card quick" href="#/surah/${last.surah}/${last.ayah}" style="max-width:340px">
+        <span class="ar">${esc(state.surahs[last.surah - 1]?.name || '')}</span>
+        <b>${esc(state.surahs[last.surah - 1]?.transliteration || '')}, ayah ${last.ayah}</b>
+        <small>Pick up where you left off</small>
+      </a>` : ''}
+
+    <h2 class="section-title">Start with</h2>
+    <div class="grid">
+      ${picks.map((s) => `
+        <a class="card quick" href="#/surah/${s.number}">
+          <span class="ar">${esc(s.name)}</span>
+          <b>${s.number}. ${esc(s.transliteration)}</b>
+          <small>${esc(s.translation)} · ${s.verses} ayahs</small>
+        </a>`).join('')}
+    </div>
+
+    <h2 class="section-title">What Noor does</h2>
+    <div class="feature-row">
+      <div class="card feature"><div class="ico">🎙️</div><h3>Follows your recitation</h3><p>Word-by-word tracking of what you recite, matched against the Uthmani mushaf text.</p></div>
+      <div class="card feature"><div class="ico">🚩</div><h3>Catches mistakes</h3><p>Wrong words in red, skipped words outlined, and a review at the end so you can practise them again.</p></div>
+      <div class="card feature"><div class="ico">💡</div><h3>Helps when you forget</h3><p>Pause for a few seconds and the next word appears. Hifz mode hides the text until you recite it.</p></div>
+      <div class="card feature"><div class="ico">🗒️</div><h3>Colourful notes</h3><p>What the ayah says, key words, its lesson, and what Allah asks of us, grounded in Tafsir Ibn Kathir.</p></div>
+    </div>
+
+    <h2 class="section-title">Your recitation ${history.length ? `· ${history.length} sessions · ${totalWords} words · ${avg}% average` : ''}</h2>
+    <div class="card history">
+      ${history.length ? history.slice(0, 8).map((h) => `
+        <div class="history-row">
+          <div><b>${esc(h.surahName)}</b> <small>· ayah ${h.fromAyah}${h.toAyah !== h.fromAyah ? `–${h.toAyah}` : ''}</small><br><small>${new Date(h.at).toLocaleString()}</small></div>
+          <small>${h.total} words${h.mistakes + h.skipped ? ` · ${h.mistakes + h.skipped} to review` : ''}</small>
+          <span class="pill">${h.accuracy}%</span>
+        </div>`).join('') : '<div class="empty">Your recitation sessions will appear here.</div>'}
+    </div>`;
+  $('#main').scrollTop = 0;
+}
+
+async function loadSurah(n) {
+  if (!surahCache.has(n)) surahCache.set(n, api(`/api/surah/${n}`));
+  try { return await surahCache.get(n); } catch (err) { surahCache.delete(n); throw err; }
+}
+
+async function renderSurah(n, ayah) {
+  if (state.surah?.number !== n) {
+    stopRecitation(false);
+    $('#view').innerHTML = '<div class="skeleton" style="height:180px"></div><div class="skeleton"></div><div class="skeleton"></div>';
+    let surah;
+    try { surah = await loadSurah(n); } catch (err) { $('#view').innerHTML = `<div class="notice notice--error">${esc(err.message)}</div>`; return; }
+    state.surah = surah;
+    buildSurahDom(surah);
+    renderSurahList($('#search').value);
+    $(`.surah-item[data-n="${n}"]`)?.scrollIntoView({ block: 'nearest' });
+    $('#main').scrollTop = 0;
+  }
+  if (ayah) {
+    const el = $(`#a-${ayah}`);
+    if (el) {
+      // Re-centre once the Quran font has loaded, since it changes line heights.
+      const go = () => el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      go();
+      document.fonts?.ready.then(go);
+      el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    }
+  }
+  store.set('lastRead', { surah: n, ayah: ayah || 1 });
+}
+
+function buildSurahDom(surah) {
+  const words = [];
+  const ayahStart = [];
+  const { translation, transliteration } = state.settings;
+  const verseHtml = surah.verses.map((v) => {
+    ayahStart[v.number] = words.length;
+    const spans = splitWords(v.text).map((w) => {
+      const i = words.push({ text: w, surah: surah.number, ayah: v.number }) - 1;
+      return `<span class="w" data-i="${i}">${esc(w)}</span>`;
+    }).join(' ');
+    return `
+      <article class="ayah" id="a-${v.number}" data-ayah="${v.number}">
+        <div class="ayah-top">
+          <span class="ayah-ref">${surah.number}:${v.number}</span>
+          <div class="ayah-actions">
+            <button class="act" data-act="play" title="Listen">${icons.play}<span>Listen</span></button>
+            <button class="act" data-act="recite" title="Recite from this ayah">${icons.mic}<span>Recite</span></button>
+            <button class="act act--notes" data-act="notes" title="Study notes">${icons.notes}<span>Notes</span></button>
+            <button class="act" data-act="copy" title="Copy">${icons.copy}</button>
+          </div>
+        </div>
+        <p class="arabic" lang="ar">${spans} <span class="ayah-end">﴿${toArabicDigits(v.number)}﴾</span></p>
+        ${transliteration ? `<p class="translit">${esc(v.transliteration)}</p>` : ''}
+        ${translation === 'en' || translation === 'both' ? `<p class="tr tr-en">${esc(v.en)}</p>` : ''}
+        ${translation === 'ur' || translation === 'both' ? `<p class="tr tr-ur" lang="ur">${esc(v.ur)}</p>` : ''}
+      </article>`;
+  }).join('');
+
+  const showBismillah = surah.number !== 1 && surah.number !== 9;
+  $('#view').innerHTML = `
+    <section class="surah-hero">
+      <div class="ar-name">${esc(surah.name)}</div>
+      <h1>${surah.number}. ${esc(surah.transliteration)}</h1>
+      <div class="sub">${esc(surah.translation)} · ${surah.type === 'meccan' ? 'Makki' : 'Madani'} · ${surah.verses.length} ayahs</div>
+      <div class="hero-actions">
+        <button class="btn btn--primary" data-hero="recite">${icons.mic} Recite from the start</button>
+        <button class="btn" data-hero="play">${icons.play} Listen to surah</button>
+      </div>
+    </section>
+    ${showBismillah ? '<div class="bismillah" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>' : ''}
+    <div id="ayahs">${verseHtml}</div>`;
+
+  state.words = words;
+  state.ayahStart = ayahStart;
+  state.wordEls = $$('.w', $('#view'));
+}
+
+// ---------------------------------------------------------------- recitation
+const STATUS_CLASS = {
+  [STATUS.CORRECT]: 'w--correct', [STATUS.CLOSE]: 'w--close', [STATUS.MISTAKE]: 'w--mistake',
+  [STATUS.SKIPPED]: 'w--skipped', [STATUS.HINTED]: 'w--hinted',
+};
+const ALL_STATUS_CLASSES = [...Object.values(STATUS_CLASS), 'w--preview', 'w--current', 'peek'];
+
+function startRecitation(fromAyah = 1) {
+  if (!state.surah) return;
+  if (!SpeechTracker.supported) {
+    showModal(`
+      <h2>Live recitation needs Chrome or Edge</h2>
+      <p class="sub">This browser does not offer Arabic speech recognition. Open Noor in Google Chrome or Microsoft Edge on a computer or Android phone to recite with live tracking.</p>
+      <div class="modal-actions"><button class="btn btn--primary" data-close>OK</button></div>`);
+    return;
+  }
+  stopRecitation(false);
+  stopAudio();
+  for (const el of state.wordEls) el.classList.remove(...ALL_STATUS_CLASSES), el.removeAttribute('data-heard');
+
+  const session = new RecitationSession(state.words, state.ayahStart[fromAyah]);
+  state.session = session;
+  state.stuckCount = 0;
+  state.lastSpeechAt = Date.now();
+  state.previewMarked = [];
+
+  const tracker = new SpeechTracker({ lang: 'ar-SA' });
+  state.tracker = tracker;
+  tracker.addEventListener('final', (e) => {
+    state.lastSpeechAt = Date.now();
+    $('#heard').textContent = e.detail;
+    const ops = session.commit(e.detail);
+    afterUpdate(ops);
+  });
+  tracker.addEventListener('interim', (e) => {
+    if (e.detail) { state.lastSpeechAt = Date.now(); $('#heard').textContent = e.detail; }
+    session.preview(e.detail);
+    afterUpdate([]);
+  });
+  tracker.addEventListener('state', (e) => {
+    state.listening = e.detail === 'listening';
+    $('#reciteBar').classList.toggle('is-idle', !state.listening);
+    if (e.detail === 'stopped' && state.session === session) finishRecitation();
+  });
+  tracker.addEventListener('error', (e) => {
+    toast(e.detail.message, 'error');
+    if (!tracker.active && state.session === session) finishRecitation();
+  });
+
+  $('#reciteBar').hidden = false;
+  $('#reciteBar').classList.add('is-idle');
+  $('#reciteStatus').textContent = `Listening… recite from ayah ${fromAyah}`;
+  $('#heard').textContent = '';
+  $('#view').classList.toggle('hifz', $('#hifzToggle').checked);
+  markAhead();
+  updateStats();
+  setCurrent(session.pos);
+  tracker.start();
+  state.stuckTimer = setInterval(checkStuck, 400);
+}
+
+function afterUpdate(ops) {
+  const s = state.session;
+  if (!s) return;
+  for (const op of ops) if (op.e != null) paintWord(op.e);
+  for (const i of state.previewMarked) state.wordEls[i]?.classList.remove('w--preview');
+  state.previewMarked = [];
+  for (let i = s.pos; i < s.previewPos; i++) { state.wordEls[i]?.classList.add('w--preview'); state.previewMarked.push(i); }
+  const newMistake = ops.find((o) => o.type === 'sub' && o.e != null);
+  if (newMistake) state.wordEls[newMistake.e]?.classList.add('pop');
+  if (ops.some((o) => o.e != null)) state.stuckCount = 0;
+  setCurrent(s.previewPos);
+  markAhead();
+  updateStats();
+  if (s.finished) {
+    $('#reciteStatus').textContent = 'Surah complete. ما شاء الله';
+    setTimeout(() => state.session === s && stopRecitation(true), 1200);
+  }
+}
+
+function paintWord(i, session = state.session) {
+  const el = state.wordEls[i];
+  if (!el || !session) return;
+  const st = session.status[i];
+  el.classList.remove(...Object.values(STATUS_CLASS), 'w--preview', 'peek');
+  if (STATUS_CLASS[st]) el.classList.add(STATUS_CLASS[st]);
+  const heard = session.heardFor[i];
+  if ((st === STATUS.MISTAKE || st === STATUS.CLOSE) && heard) el.dataset.heard = heard;
+  else el.removeAttribute('data-heard');
+}
+
+function setCurrent(i) {
+  state.currentEl?.classList.remove('w--current');
+  const el = state.wordEls[i];
+  state.currentEl = el || null;
+  if (!el) return;
+  el.classList.add('w--current');
+  const ayah = state.words[i].ayah;
+  $$('.ayah.is-reciting').forEach((a) => a.dataset.ayah != ayah && a.classList.remove('is-reciting'));
+  $(`#a-${ayah}`)?.classList.add('is-reciting');
+  const r = el.getBoundingClientRect();
+  const bar = $('#reciteBar').getBoundingClientRect();
+  if (r.top < 90 || r.bottom > bar.top - 30) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  $('#reciteStatus').textContent = `Listening · ayah ${ayah} of ${state.surah.verses.length}`;
+}
+
+// In hifz mode, ayahs after the current one stay hidden.
+function markAhead() {
+  const s = state.session;
+  if (!s) return;
+  const cur = state.words[Math.min(s.previewPos, state.words.length - 1)]?.ayah ?? 0;
+  $$('#ayahs .ayah').forEach((a) => a.classList.toggle('is-ahead', Number(a.dataset.ayah) > cur));
+}
+
+function updateStats() {
+  const sum = state.session.summary();
+  $('#stCorrect').textContent = sum.correct + sum.close;
+  $('#stMistake').textContent = sum.mistakes;
+  $('#stSkip').textContent = sum.skipped;
+  $('#stHint').textContent = state.session.hinted.size;
+}
+
+// The reciter has paused: reveal the next word, then a little more.
+function checkStuck() {
+  const s = state.session;
+  if (!s || !state.listening || s.finished) return;
+  const now = Date.now();
+  const quietFor = (now - state.lastSpeechAt) / 1000;
+  if (s.idleSeconds(now) < state.settings.hintDelay || quietFor < 1.5) return;
+  const i = s.hint(now);
+  state.stuckCount++;
+  const el = state.wordEls[i];
+  el?.classList.add('peek', 'pop');
+  setTimeout(() => el?.classList.remove('pop'), 700);
+  if (state.stuckCount >= 2) {
+    for (let k = i + 1; k < i + 4 && k < state.words.length; k++) {
+      const e2 = state.wordEls[k];
+      if (e2) { e2.classList.add('peek'); setTimeout(() => s.status[k] === STATUS.PENDING && e2.classList.remove('peek'), 3500); }
+    }
+  }
+  const bubble = $('#hintBubble');
+  $('#hintWord').textContent = state.stuckCount >= 2
+    ? state.words.slice(i, i + 3).map((w) => w.text).join(' ')
+    : state.words[i].text;
+  bubble.hidden = false;
+  clearTimeout(state.hintHide);
+  state.hintHide = setTimeout(() => { bubble.hidden = true; }, 3500);
+  updateStats();
+}
+
+function stopRecitation(showSummary = true) {
+  if (!state.session) return;
+  state.tracker?.stop();
+  finishRecitation(showSummary);
+}
+
+function finishRecitation(showSummary = true) {
+  const s = state.session;
+  if (!s) return;
+  state.session = null;
+  state.tracker?.stop();
+  state.tracker = null;
+  state.listening = false;
+  clearInterval(state.stuckTimer);
+  $('#hintBubble').hidden = true;
+  $('#reciteBar').hidden = true;
+  $('#view').classList.remove('hifz');
+  state.currentEl?.classList.remove('w--current');
+  for (const i of state.previewMarked) state.wordEls[i]?.classList.remove('w--preview');
+  $$('.ayah.is-reciting, .ayah.is-ahead').forEach((a) => a.classList.remove('is-reciting', 'is-ahead'));
+  $$('.w.peek').forEach((w) => w.classList.remove('peek'));
+  s.flush();
+  for (let i = s.startIndex; i < s.pos; i++) paintWord(i, s);
+  const sum = s.summary();
+  if (!sum.total) return;
+  const fromAyah = s.words[s.startIndex].ayah;
+  const toAyah = s.words[Math.max(s.pos - 1, s.startIndex)].ayah;
+  const history = store.get('history', []);
+  history.unshift({ at: Date.now(), surah: state.surah.number, surahName: state.surah.transliteration, fromAyah, toAyah, ...pick(sum, 'total', 'correct', 'mistakes', 'skipped', 'hinted', 'accuracy') });
+  store.set('history', history.slice(0, 100));
+  if (showSummary) showSummaryModal(sum, fromAyah, toAyah);
+}
+
+const pick = (o, ...keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+
+function showSummaryModal(sum, fromAyah, toAyah) {
+  const mood = sum.accuracy >= 95 ? 'Excellent, ما شاء الله!' : sum.accuracy >= 80 ? 'Very good, keep going!' : 'Good effort, practise the marked words.';
+  const LABEL = { mistake: 'Wrong word', skipped: 'Skipped', hinted: 'Needed hint', close: 'Check' };
+  showModal(`
+    <h2>${mood}</h2>
+    <p class="sub">${esc(state.surah.transliteration)} · ayah ${fromAyah}${toAyah !== fromAyah ? `–${toAyah}` : ''}</p>
+    <div class="score">
+      <div class="ring" style="--p:${sum.accuracy}"><span>${sum.accuracy}%</span></div>
+      <div class="score-stats">
+        <div><b style="color:var(--ok)">${sum.correct}</b>correct</div>
+        <div><b style="color:var(--bad)">${sum.mistakes}</b>wrong</div>
+        <div><b style="color:var(--skip)">${sum.skipped}</b>skipped</div>
+        <div><b style="color:var(--hint)">${sum.hinted}</b>with hint</div>
+        ${sum.close ? `<div><b style="color:var(--close)">${sum.close}</b>to check</div>` : ''}
+      </div>
+    </div>
+    ${sum.issues.length ? `
+      <h3 style="margin:0 0 4px;font-size:15px">Words to review</h3>
+      <div class="issue-list">
+        ${sum.issues.slice(0, 40).map((it) => `
+          <button class="issue" data-goto="${it.index}">
+            <span class="lbl lbl--${it.status}">${LABEL[it.status]}</span>
+            <span><small>Ayah ${it.surah}:${it.ayah}${it.heard ? ` · you said <span lang="ar" style="font-family:var(--arabic);font-size:17px">${esc(it.heard)}</span>` : ''}</small></span>
+            <span class="ar" lang="ar">${esc(it.word)}</span>
+          </button>`).join('')}
+      </div>` : '<p>Every word was recited correctly.</p>'}
+    <div class="modal-actions">
+      ${sum.issues.length ? `<button class="btn" data-again="${sum.issues[0].ayah}">${icons.mic} Practise from ayah ${sum.issues[0].ayah}</button>` : ''}
+      <button class="btn btn--primary" data-close>Done</button>
+    </div>`);
+}
+
+// ---------------------------------------------------------------- audio
+const audio = () => $('#audio');
+function audioUrl(global) {
+  return `https://cdn.islamic.network/quran/audio/128/${state.settings.reciter}/${global}.mp3`;
+}
+function playAyah(ayah, continuous = false) {
+  const v = state.surah?.verses[ayah - 1];
+  if (!v) return stopAudio();
+  const a = audio();
+  if (state.playing && state.playing.ayah === ayah && !a.paused) { stopAudio(); return; }
+  $$('.ayah.is-playing').forEach((el) => el.classList.remove('is-playing'));
+  state.playing = { surah: state.surah.number, ayah, continuous };
+  a.src = audioUrl(v.global);
+  a.play().catch(() => toast('Could not play audio. Check your internet connection.', 'error'));
+  const el = $(`#a-${ayah}`);
+  el?.classList.add('is-playing');
+  el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  syncPlayButtons();
+}
+function stopAudio() {
+  const a = audio();
+  a.pause();
+  state.playing = null;
+  $$('.ayah.is-playing').forEach((el) => el.classList.remove('is-playing'));
+  syncPlayButtons();
+}
+function syncPlayButtons() {
+  $$('[data-act="play"]').forEach((b) => {
+    const ayah = Number(b.closest('.ayah').dataset.ayah);
+    const on = state.playing?.ayah === ayah;
+    b.innerHTML = `${on ? icons.pause : icons.play}<span>${on ? 'Pause' : 'Listen'}</span>`;
+  });
+}
+
+// ---------------------------------------------------------------- notes drawer
+async function openNotes(surah, ayah, tab = 'notes') {
+  const s = state.surah?.number === surah ? state.surah : await loadSurah(surah);
+  const v = s.verses[ayah - 1];
+  state.drawer = { surah, ayah, tab, lang: state.settings.notesLang };
+  $('#drawerRef').textContent = `${s.transliteration} · ${surah}:${ayah}`;
+  $('#drawerTitle').textContent = 'Study notes';
+  $('#drawerAyah').innerHTML = `
+    <p class="arabic" lang="ar">${esc(v.text)} <span class="ayah-end">﴿${toArabicDigits(ayah)}﴾</span></p>
+    <p class="tr">${esc(v.en)}</p>`;
+  $('#drawer').classList.add('is-open');
+  $('#drawer').setAttribute('aria-hidden', 'false');
+  syncDrawerControls();
+  renderDrawerBody();
+}
+
+function closeDrawer() {
+  $('#drawer').classList.remove('is-open');
+  $('#drawer').setAttribute('aria-hidden', 'true');
+  state.drawer = null;
+}
+
+function syncDrawerControls() {
+  const d = state.drawer;
+  $$('.drawer-tabs .tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === d.tab));
+  $$('#notesLang button').forEach((b) => b.classList.toggle('is-active', b.dataset.lang === d.lang));
+  $('#notesLang').hidden = d.tab !== 'notes';
+}
+
+async function renderDrawerBody() {
+  const d = state.drawer;
+  if (!d) return;
+  const key = `${d.surah}:${d.ayah}:${d.tab}:${d.lang}`;
+  const body = $('#drawerBody');
+  body.dataset.key = key;
+  const still = () => body.dataset.key === key && state.drawer;
+
+  if (d.tab === 'tafsir') {
+    body.innerHTML = '<div class="loading-msg"><span class="spinner"></span>Loading Tafsir Ibn Kathir…</div><div class="skeleton"></div><div class="skeleton"></div>';
+    try {
+      const t = await api(`/api/tafsir/${d.surah}/${d.ayah}`);
+      if (!still()) return;
+      body.classList.remove('urdu-notes');
+      body.innerHTML = `
+        <div class="tafsir-src">${esc(t.source)}</div>
+        ${t.coversAyahs?.length > 1 ? `<div class="notice">This commentary covers ayahs ${esc(t.coversAyahs[0])} – ${esc(t.coversAyahs[t.coversAyahs.length - 1])} together.</div>` : ''}
+        <div class="tafsir-text">${t.text ? esc(t.text) : 'No commentary is listed for this ayah on its own; see the neighbouring ayahs.'}</div>`;
+    } catch (err) {
+      if (still()) body.innerHTML = `<div class="notice notice--error">${esc(err.message)}</div>`;
+    }
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="loading-msg"><span class="spinner"></span>Preparing notes from Tafsir Ibn Kathir… the first time takes a little while.</div>
+    ${'<div class="skeleton"></div>'.repeat(4)}`;
+  try {
+    const r = await api(`/api/notes/${d.surah}/${d.ayah}?lang=${d.lang}`);
+    if (!still()) return;
+    body.classList.toggle('urdu-notes', d.lang === 'ur');
+    body.innerHTML = notesHtml(r);
+  } catch (err) {
+    if (!still()) return;
+    body.classList.remove('urdu-notes');
+    body.innerHTML = `
+      <div class="notice ${err.status === 503 ? '' : 'notice--error'}">${esc(err.message)}</div>
+      <p style="color:var(--muted);font-size:14px">You can still read the full classical commentary.</p>
+      <button class="btn" data-tab-jump="tafsir">${icons.book} Open Tafsir Ibn Kathir</button>`;
+  }
+}
+
+function notesHtml(r) {
+  const n = r.notes;
+  const ur = r.lang === 'ur';
+  const H = ur
+    ? { summary: 'آیت کیا کہتی ہے', meaning: 'مفہوم', words: 'اہم الفاظ', context: 'پس منظر', lessons: 'سبق', wants: 'اللہ ہم سے کیا چاہتا ہے', action: 'آج کا عمل', reflect: 'غور و فکر', related: 'متعلقہ آیات' }
+    : { summary: 'What the ayah says', meaning: 'Meaning', words: 'Key words', context: 'Context', lessons: 'Lessons (Sabaq)', wants: 'What Allah wants from us', action: 'Action for today', reflect: 'Reflect', related: 'Related ayahs' };
+  const list = (items) => `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const card = (cls, emoji, title, inner, delay) => `<section class="note note--${cls}" style="animation-delay:${delay * 60}ms"><h3><span class="e">${emoji}</span>${title}</h3>${inner}</section>`;
+  let d = 0;
+  return `
+    <h3 class="notes-title">${esc(n.title)}</h3>
+    ${card('summary', '📖', H.summary, `<p>${esc(n.summary)}</p>`, d++)}
+    ${card('meaning', '💡', H.meaning, `<p>${esc(n.meaning)}</p>`, d++)}
+    ${n.key_words?.length ? card('words', '🔤', H.words, `<div class="word-grid">${n.key_words.map((w) => `
+      <div class="word-chip"><div class="ar" lang="ar">${esc(w.arabic)}</div><div class="tl">${esc(w.transliteration)}</div><div class="mn">${esc(w.meaning)}</div></div>`).join('')}</div>`, d++) : ''}
+    ${n.context ? card('context', '🕰️', H.context, `<p>${esc(n.context)}</p>`, d++) : ''}
+    ${n.lessons?.length ? card('lessons', '🌱', H.lessons, list(n.lessons), d++) : ''}
+    ${n.allah_wants?.length ? card('wants', '🤲', H.wants, list(n.allah_wants), d++) : ''}
+    ${n.action_today ? card('action', '✅', H.action, `<p>${esc(n.action_today)}</p>`, d++) : ''}
+    ${n.reflection ? card('reflect', '💭', H.reflect, `<p>${esc(n.reflection)}</p>`, d++) : ''}
+    ${n.related_ayahs?.length ? card('related', '🔗', H.related, n.related_ayahs.map((x) => `
+      <button class="rel-chip" data-ref="${esc(x.ref)}"><b>${esc(x.ref)}</b><span>${esc(x.why)}</span></button>`).join(''), d++) : ''}
+    <div class="source-note">
+      ${esc(n.source_note)}<br>
+      AI-generated study notes${r.tafsir ? ` based on ${esc(r.tafsir.source)}` : ''}. They are an aid to understanding, not a substitute for a qualified scholar.
+    </div>`;
+}
+
+// ---------------------------------------------------------------- modal
+function showModal(html) {
+  $('#modalCard').innerHTML = html;
+  $('#modal').hidden = false;
+}
+function closeModal() { $('#modal').hidden = true; }
+
+function showSettings() {
+  const s = state.settings;
+  const opt = (v, label, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${label}</option>`;
+  showModal(`
+    <h2>Settings</h2>
+    <p class="sub">Saved on this device.</p>
+    <div class="field"><label for="setTr">Translation</label>
+      <select id="setTr" data-set="translation">${opt('en', 'English', s.translation)}${opt('ur', 'اردو Urdu', s.translation)}${opt('both', 'Both', s.translation)}${opt('none', 'None', s.translation)}</select></div>
+    <div class="field"><label for="setTl">Transliteration<small>Latin-script pronunciation under each ayah</small></label>
+      <select id="setTl" data-set="transliteration">${opt('false', 'Off', s.transliteration)}${opt('true', 'On', s.transliteration)}</select></div>
+    <div class="field"><label for="setNl">Notes language</label>
+      <select id="setNl" data-set="notesLang">${opt('en', 'English', s.notesLang)}${opt('ur', 'اردو Urdu', s.notesLang)}</select></div>
+    <div class="field"><label for="setHd">Hint after a pause of<small>How long to wait before showing the next word</small></label>
+      <select id="setHd" data-set="hintDelay">${[3, 4, 5, 7, 10].map((x) => opt(x, `${x} seconds`, s.hintDelay)).join('')}</select></div>
+    <div class="field"><label for="setFs">Arabic text size</label>
+      <input id="setFs" type="range" min="24" max="52" step="2" value="${s.fontSize}" data-set="fontSize"></div>
+    <div class="field"><label for="setRc">Reciter for listening</label>
+      <select id="setRc" data-set="reciter">${opt('ar.alafasy', 'Mishary Alafasy', s.reciter)}${opt('ar.husary', 'Mahmoud Khalil Al-Husary', s.reciter)}${opt('ar.minshawi', 'Muhammad Al-Minshawi', s.reciter)}${opt('ar.abdurrahmaansudais', 'Abdur-Rahman As-Sudais', s.reciter)}</select></div>
+    <div class="field"><label for="setTh">Theme</label>
+      <select id="setTh" data-set="theme">${opt('auto', 'Match device', s.theme)}${opt('light', 'Light', s.theme)}${opt('dark', 'Dark', s.theme)}</select></div>
+    <div class="modal-actions"><button class="btn btn--primary" data-close>Done</button></div>`);
+}
+
+// ---------------------------------------------------------------- routing
+function route() {
+  const m = location.hash.match(/^#\/surah\/(\d+)(?:\/(\d+))?/);
+  closeSidebar();
+  if (m) renderSurah(Number(m[1]), m[2] ? Number(m[2]) : null);
+  else renderHome();
+}
+
+function goToRef(ref) {
+  const m = String(ref).match(/^\s*(\d{1,3})\s*[:.\s]\s*(\d{1,3})\s*$/);
+  if (!m) return false;
+  const s = Number(m[1]), a = Number(m[2]);
+  const surah = state.surahs[s - 1];
+  if (!surah || a < 1 || a > surah.verses) { toast('That ayah does not exist.', 'error'); return true; }
+  location.hash = `#/surah/${s}/${a}`;
+  return true;
+}
+
+// ---------------------------------------------------------------- events
+function bindEvents() {
+  window.addEventListener('hashchange', route);
+  $('#search').addEventListener('input', (e) => renderSurahList(e.target.value));
+  $('#search').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (goToRef(e.target.value)) return;
+    const first = $('#surahList .surah-item');
+    if (first) location.hash = first.getAttribute('href');
+  });
+  $('#menuBtn').addEventListener('click', () => { $('#sidebar').classList.add('is-open'); $('#scrim').classList.add('is-open'); });
+  $('#scrim').addEventListener('click', closeSidebar);
+  $('#themeBtn').addEventListener('click', () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark'
+      || (state.settings.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    state.settings.theme = dark ? 'light' : 'dark';
+    saveSettings();
+  });
+  $('#settingsBtn').addEventListener('click', showSettings);
+
+  $('#view').addEventListener('click', (e) => {
+    const hero = e.target.closest('[data-hero]');
+    if (hero) {
+      if (hero.dataset.hero === 'recite') startRecitation(1);
+      else playAyah(1, true);
+      return;
+    }
+    const act = e.target.closest('[data-act]');
+    if (!act) return;
+    const ayah = Number(act.closest('.ayah').dataset.ayah);
+    const v = state.surah.verses[ayah - 1];
+    switch (act.dataset.act) {
+      case 'play': playAyah(ayah, false); break;
+      case 'recite': startRecitation(ayah); break;
+      case 'notes': openNotes(state.surah.number, ayah); break;
+      case 'copy':
+        navigator.clipboard?.writeText(`${v.text}\n\n${v.en}\n— Quran ${state.surah.number}:${ayah}`)
+          .then(() => toast('Ayah copied'), () => toast('Could not copy', 'error'));
+        break;
+    }
+  });
+
+  $('#stopBtn').addEventListener('click', () => stopRecitation(true));
+  $('#micBtn').addEventListener('click', () => stopRecitation(true));
+  $('#hifzToggle').addEventListener('change', (e) => { $('#view').classList.toggle('hifz', e.target.checked); markAhead(); });
+
+  audio().addEventListener('ended', () => {
+    const p = state.playing;
+    if (p?.continuous && state.surah?.number === p.surah && p.ayah < state.surah.verses.length) playAyah(p.ayah + 1, true);
+    else stopAudio();
+  });
+
+  $('#drawerClose').addEventListener('click', closeDrawer);
+  $('.drawer-tabs').addEventListener('click', (e) => {
+    const t = e.target.closest('.tab');
+    if (t && state.drawer) { state.drawer.tab = t.dataset.tab; syncDrawerControls(); renderDrawerBody(); }
+  });
+  $('#notesLang').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-lang]');
+    if (b && state.drawer) {
+      state.drawer.lang = b.dataset.lang;
+      state.settings.notesLang = b.dataset.lang;
+      store.set('settings', state.settings);
+      syncDrawerControls();
+      renderDrawerBody();
+    }
+  });
+  $('#drawerBody').addEventListener('click', (e) => {
+    const rel = e.target.closest('[data-ref]');
+    if (rel) {
+      const [s, a] = rel.dataset.ref.split(':').map(Number);
+      if (s && a) { goToRef(`${s}:${a}`); openNotes(s, a).catch((err) => toast(err.message, 'error')); }
+      return;
+    }
+    const jump = e.target.closest('[data-tab-jump]');
+    if (jump && state.drawer) { state.drawer.tab = jump.dataset.tabJump; syncDrawerControls(); renderDrawerBody(); }
+  });
+
+  $('#modal').addEventListener('click', (e) => {
+    if (e.target === $('#modal') || e.target.closest('[data-close]')) return closeModal();
+    const again = e.target.closest('[data-again]');
+    if (again) { closeModal(); const a = Number(again.dataset.again); $(`#a-${a}`)?.scrollIntoView({ block: 'center' }); startRecitation(a); return; }
+    const go = e.target.closest('[data-goto]');
+    if (go) {
+      closeModal();
+      const el = state.wordEls[Number(go.dataset.goto)];
+      if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+    }
+  });
+  $('#modal').addEventListener('change', (e) => {
+    const key = e.target.dataset.set;
+    if (!key) return;
+    let val = e.target.value;
+    if (key === 'hintDelay' || key === 'fontSize') val = Number(val);
+    if (key === 'transliteration') val = val === 'true';
+    state.settings[key] = val;
+    saveSettings();
+    if ((key === 'translation' || key === 'transliteration') && state.surah && !state.session) {
+      buildSurahDom(state.surah);
+    }
+  });
+  $('#modal').addEventListener('input', (e) => {
+    if (e.target.dataset.set === 'fontSize') document.documentElement.style.setProperty('--quran-size', `${e.target.value}px`);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!$('#modal').hidden) closeModal();
+      else if (state.drawer) closeDrawer();
+      else if (state.session) stopRecitation(true);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  applySettings();
+  bindEvents();
+  try {
+    const [surahs, health] = await Promise.all([api('/api/surahs'), api('/api/health').catch(() => ({ ai: false }))]);
+    state.surahs = surahs;
+    state.ai = health.ai;
+  } catch (err) {
+    $('#view').innerHTML = `<div class="notice notice--error">Could not reach the Noor server: ${esc(err.message)}</div>`;
+    return;
+  }
+  renderSurahList();
+  route();
+}
+
+boot();
