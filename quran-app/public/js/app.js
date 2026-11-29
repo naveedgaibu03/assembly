@@ -42,7 +42,7 @@ const icons = {
 };
 
 // ---------------------------------------------------------------- state
-const defaults = { translation: 'en', notesLang: 'en', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy' };
+const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy' };
 const state = {
   settings: { ...defaults, ...store.get('settings', {}) },
   surahs: [],
@@ -478,7 +478,7 @@ function syncPlayButtons() {
 async function openNotes(surah, ayah, tab = 'notes') {
   const s = state.surah?.number === surah ? state.surah : await loadSurah(surah);
   const v = s.verses[ayah - 1];
-  state.drawer = { surah, ayah, tab, lang: state.settings.notesLang };
+  state.drawer = { surah, ayah, tab, lang: state.settings.notesLang, verse: v, surahName: s.transliteration };
   $('#drawerRef').textContent = `${s.transliteration} · ${surah}:${ayah}`;
   $('#drawerTitle').textContent = 'Study notes';
   $('#drawerAyah').innerHTML = `
@@ -501,6 +501,7 @@ function syncDrawerControls() {
   $$('.drawer-tabs .tab').forEach((t) => t.classList.toggle('is-active', t.dataset.tab === d.tab));
   $$('#notesLang button').forEach((b) => b.classList.toggle('is-active', b.dataset.lang === d.lang));
   $('#notesLang').hidden = d.tab !== 'notes';
+  $('#drawerAyah').hidden = d.tab === 'notes'; // the notebook page shows the ayah itself
 }
 
 async function renderDrawerBody() {
@@ -533,8 +534,7 @@ async function renderDrawerBody() {
   try {
     const r = await api(`/api/notes/${d.surah}/${d.ayah}?lang=${d.lang}`);
     if (!still()) return;
-    body.classList.toggle('urdu-notes', d.lang === 'ur');
-    body.innerHTML = notesHtml(r);
+    body.innerHTML = notesHtml(r, d.verse, d.surahName);
   } catch (err) {
     if (!still()) return;
     body.classList.remove('urdu-notes');
@@ -545,32 +545,100 @@ async function renderDrawerBody() {
   }
 }
 
-function notesHtml(r) {
+// Notes are drawn as a handwritten notebook page: ruled paper, coloured
+// pens, sticky notes and bubbles. Each line picks its own direction and
+// font, so English and Urdu can sit side by side as in a student's notebook.
+const RTL_RE = /[؀-ۿ]/g;
+const isRtl = (t) => ((String(t).match(RTL_RE) || []).length / Math.max(1, String(t).replace(/\s/g, '').length)) > 0.3;
+const line = (t, cls = '') => `<p class="nb-line ${cls} ${isRtl(t) ? 'nb-ur' : ''}" dir="${isRtl(t) ? 'rtl' : 'ltr'}">${esc(t)}</p>`;
+const HEARTS = ['pink', 'purple', 'green', 'blue', 'orange'];
+const heart = (i) => `<span class="nb-heart pen-${HEARTS[i % HEARTS.length]}" style="--r:${((i * 37) % 30) - 15}deg">♡</span>`;
+
+function notesHtml(r, v, surahName) {
   const n = r.notes;
   const ur = r.lang === 'ur';
   const H = ur
-    ? { summary: 'آیت کیا کہتی ہے', meaning: 'مفہوم', words: 'اہم الفاظ', context: 'پس منظر', lessons: 'سبق', wants: 'اللہ ہم سے کیا چاہتا ہے', action: 'آج کا عمل', reflect: 'غور و فکر', related: 'متعلقہ آیات' }
-    : { summary: 'What the ayah says', meaning: 'Meaning', words: 'Key words', context: 'Context', lessons: 'Lessons (Sabaq)', wants: 'What Allah wants from us', action: 'Action for today', reflect: 'Reflect', related: 'Related ayahs' };
-  const list = (items) => `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
-  const card = (cls, emoji, title, inner, delay) => `<section class="note note--${cls}" style="animation-delay:${delay * 60}ms"><h3><span class="e">${emoji}</span>${title}</h3>${inner}</section>`;
-  let d = 0;
+    ? { words: 'اہم الفاظ', lessons: 'یہ آیت ہمیں سکھاتی ہے', wants: 'اللہ ہم سے کیا چاہتا ہے', action: 'آج کا عمل', reflect: 'سوچیے', context: 'پس منظر', related: 'متعلقہ آیات' }
+    : { words: 'Key words', lessons: 'This ayah teaches us', wants: 'What Allah wants from us', action: 'Do this today', reflect: 'Think about it', context: 'Background', related: 'Read also' };
+  const bullets = (items, pen) => items.map((x, i) => `<div class="nb-bullet">${heart(i + (pen.length))}${line(x, `pen-${pen}`)}</div>`).join('');
+  const [mainWord, ...otherWords] = n.key_words || [];
+
   return `
-    <h3 class="notes-title">${esc(n.title)}</h3>
-    ${card('summary', '📖', H.summary, `<p>${esc(n.summary)}</p>`, d++)}
-    ${card('meaning', '💡', H.meaning, `<p>${esc(n.meaning)}</p>`, d++)}
-    ${n.key_words?.length ? card('words', '🔤', H.words, `<div class="word-grid">${n.key_words.map((w) => `
-      <div class="word-chip"><div class="ar" lang="ar">${esc(w.arabic)}</div><div class="tl">${esc(w.transliteration)}</div><div class="mn">${esc(w.meaning)}</div></div>`).join('')}</div>`, d++) : ''}
-    ${n.context ? card('context', '🕰️', H.context, `<p>${esc(n.context)}</p>`, d++) : ''}
-    ${n.lessons?.length ? card('lessons', '🌱', H.lessons, list(n.lessons), d++) : ''}
-    ${n.allah_wants?.length ? card('wants', '🤲', H.wants, list(n.allah_wants), d++) : ''}
-    ${n.action_today ? card('action', '✅', H.action, `<p>${esc(n.action_today)}</p>`, d++) : ''}
-    ${n.reflection ? card('reflect', '💭', H.reflect, `<p>${esc(n.reflection)}</p>`, d++) : ''}
-    ${n.related_ayahs?.length ? card('related', '🔗', H.related, n.related_ayahs.map((x) => `
-      <button class="rel-chip" data-ref="${esc(x.ref)}"><b>${esc(x.ref)}</b><span>${esc(x.why)}</span></button>`).join(''), d++) : ''}
-    <div class="source-note">
-      ${esc(n.source_note)}<br>
-      AI-generated study notes${r.tafsir ? ` based on ${esc(r.tafsir.source)}` : ''}. They are an aid to understanding, not a substitute for a qualified scholar.
-    </div>`;
+  <article class="notebook ${ur ? 'notebook--ur' : ''}">
+    <div class="nb-row nb-head">
+      <div class="sticky sticky--yellow tape" style="--r:-3deg">
+        <div class="nb-ayat">Ayat: ${r.ayah}</div>
+        <small>${esc(surahName)}</small>
+      </div>
+      <div class="sticky sticky--blue tape tape--right" style="--r:1.5deg">
+        <div class="nb-arabic" lang="ar" dir="rtl">${esc(v.text)}</div>
+        <div class="nb-ur nb-small" dir="rtl" lang="ur">${esc(v.ur)}</div>
+      </div>
+    </div>
+
+    <div class="nb-bullet nb-translation">${heart(0)}${line(v.en, 'pen-pink nb-hand')}</div>
+
+    <div class="nb-row nb-split">
+      <div class="nb-col">
+        ${line(n.summary, 'pen-purple')}
+        ${line(n.meaning, 'pen-green')}
+      </div>
+      ${mainWord ? `
+      <div class="nb-col nb-col--narrow">
+        <div class="bubble pen-blue">
+          <div class="nb-word" lang="ar" dir="rtl">${esc(mainWord.arabic)}</div>
+          <div class="nb-tl">${esc(mainWord.transliteration)}</div>
+          <div class="nb-arrow">↓</div>
+          ${line(mainWord.meaning, 'nb-tight')}
+        </div>
+      </div>` : ''}
+    </div>
+
+    ${otherWords.length ? `
+    <div class="nb-label pen-blue">${H.words}</div>
+    <div class="nb-row nb-words">
+      ${otherWords.map((w, i) => `
+        <div class="bubble bubble--small pen-${['green', 'purple', 'orange'][i % 3]}" style="--r:${i % 2 ? 1.5 : -1.5}deg">
+          <span class="nb-word" lang="ar" dir="rtl">${esc(w.arabic)}</span>
+          <span class="nb-tl">${esc(w.transliteration)}</span>
+          ${line(w.meaning, 'nb-tight')}
+        </div>`).join('')}
+    </div>` : ''}
+
+    <div class="nb-row nb-split">
+      ${n.lessons?.length ? `
+      <div class="sticky sticky--green sticky--dotted" style="--r:-1.5deg">
+        <div class="nb-label pen-ink">${H.lessons}</div>
+        ${n.lessons.map((x) => line(x, 'nb-tight')).join('')}
+      </div>` : ''}
+      <div class="nb-col nb-col--narrow">
+        <div class="bubble bubble--title pen-orange" style="--r:2deg">${line(n.title, 'nb-tight')}</div>
+        ${n.context ? `<div class="nb-context"><div class="nb-label pen-purple">${H.context}</div>${line(n.context, 'pen-purple nb-tight')}</div>` : ''}
+      </div>
+    </div>
+
+    ${n.allah_wants?.length ? `
+    <div class="nb-label pen-pink">${H.wants}</div>
+    <div class="nb-checks">${n.allah_wants.map((x) => `<div class="nb-check"><span class="nb-box">✓</span>${line(x, 'pen-ink')}</div>`).join('')}</div>` : ''}
+
+    <div class="nb-row nb-split">
+      ${n.action_today ? `<div class="sticky sticky--orange tape" style="--r:1deg"><div class="nb-label pen-ink">★ ${H.action}</div>${line(n.action_today, 'nb-tight')}</div>` : ''}
+      ${n.reflection ? `<div class="nb-col"><div class="nb-label pen-green">💭 ${H.reflect}</div>${line(n.reflection, 'pen-green nb-italic')}</div>` : ''}
+    </div>
+
+    ${n.reminder ? `<div class="nb-reminder">${heart(3)}<p class="nb-line pen-orange nb-hand ${isRtl(n.reminder) ? 'nb-ur' : ''}" dir="${isRtl(n.reminder) ? 'rtl' : 'ltr'}"><span class="nb-mark">${esc(n.reminder)}</span></p>${heart(1)}</div>` : ''}
+
+    ${n.related_ayahs?.length ? `
+    <div class="nb-label pen-blue">${H.related}</div>
+    <div class="nb-row nb-related">${n.related_ayahs.map((x, i) => `
+      <button class="washi washi--${i % 3}" data-ref="${esc(x.ref)}"><b>${esc(x.ref)}</b> ${esc(x.why)}</button>`).join('')}</div>` : ''}
+
+    <div class="nb-sign">— Noor</div>
+  </article>
+  <div class="source-note">
+    ${esc(n.source_note)}<br>
+    AI-generated study notes${r.tafsir ? ` based on ${esc(r.tafsir.source)}` : ''}. They are an aid to understanding, not a substitute for a qualified scholar.
+  </div>`;
 }
 
 // ---------------------------------------------------------------- modal
@@ -591,7 +659,7 @@ function showSettings() {
     <div class="field"><label for="setTl">Transliteration<small>Latin-script pronunciation under each ayah</small></label>
       <select id="setTl" data-set="transliteration">${opt('false', 'Off', s.transliteration)}${opt('true', 'On', s.transliteration)}</select></div>
     <div class="field"><label for="setNl">Notes language</label>
-      <select id="setNl" data-set="notesLang">${opt('en', 'English', s.notesLang)}${opt('ur', 'اردو Urdu', s.notesLang)}</select></div>
+      <select id="setNl" data-set="notesLang">${opt('mix', 'English + اردو', s.notesLang)}${opt('en', 'English', s.notesLang)}${opt('ur', 'اردو Urdu', s.notesLang)}</select></div>
     <div class="field"><label for="setHd">Hint after a pause of<small>How long to wait before showing the next word</small></label>
       <select id="setHd" data-set="hintDelay">${[3, 4, 5, 7, 10].map((x) => opt(x, `${x} seconds`, s.hintDelay)).join('')}</select></div>
     <div class="field"><label for="setFs">Arabic text size</label>

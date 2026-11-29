@@ -67,7 +67,7 @@ const routes = [
   }],
   ['GET', /^\/api\/notes\/(\d+)\/(\d+)$/, async ([s, a], url) => {
     const ayah = getAyah(Number(s), Number(a)) ?? httpError(404, 'No such ayah');
-    return notes.get(ayah, url.searchParams.get('lang') || 'en');
+    return notes.get(ayah, url.searchParams.get('lang') || 'mix');
   }],
 ];
 

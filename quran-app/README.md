@@ -15,8 +15,9 @@ Noor listens while you recite, follows you word by word, and shows straight away
 - At the end you get a score, a list of words to review (tap one to jump to it), and a "practise again" button. Past sessions are kept on the home screen.
 
 **Study notes for any ayah** (✨ Notes)
-- Colour-coded cards: *What the ayah says*, *Meaning*, *Key words* (Arabic, transliteration, meaning), *Context*, *Lessons (Sabaq)*, *What Allah wants from us*, *Action for today*, *Reflect*, and *Related ayahs* (tap to open).
-- Notes are available in English or Urdu.
+- Shown as a handwritten notebook page: ruled paper with spiral rings, coloured pens, sticky notes, hand-drawn bubbles around key words, and a highlighted reminder at the end.
+- On the page: the ayah and its Urdu translation on a sticky note, the English translation, what the ayah says and its meaning, key words (Arabic → meaning), the central message, the lesson (*This ayah teaches us*), background, a *What Allah wants from us* checklist, *Do this today*, *Think about it*, a closing reminder, and related ayahs (tap to open).
+- Language: **English + Urdu mixed** (explanations in Urdu, lessons and action points in English, like a bilingual student's notebook), English only, or Urdu only.
 - They are written by Claude **from the text of Tafsir Ibn Kathir**, which is sent with every request. The prompt forbids inventing hadith, narrations or occasions of revelation, and asks the model to leave a field empty rather than guess. The full tafsir is always one tab away so you can check it.
 - Each ayah's notes are generated once, then cached on disk.
 

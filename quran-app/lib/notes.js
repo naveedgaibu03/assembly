@@ -9,19 +9,20 @@ import path from 'node:path';
 export const MODEL = process.env.NOTES_MODEL || 'claude-opus-5-5';
 
 export const NotesSchema = z.object({
-  title: z.string().describe('A short heading naming the theme of the ayah (3-7 words)'),
+  title: z.string().describe('The central message of the ayah as one short catchy line (3-8 words), e.g. "Sovereignty belongs to Allah alone"'),
   summary: z.string().describe('What the ayah is saying, in 2-3 simple sentences'),
   meaning: z.string().describe('A clear explanation of the meaning, drawing on the tafsir, one short paragraph'),
   key_words: z.array(z.object({
     arabic: z.string().describe('The word exactly as it appears in the ayah'),
     transliteration: z.string(),
-    meaning: z.string().describe('Meaning and the nuance it carries in this ayah'),
-  })).describe('3-5 important words from the ayah'),
+    meaning: z.string().describe('Meaning and the nuance it carries in this ayah, in one short line'),
+  })).describe('2-4 important words from the ayah, the most important first'),
   context: z.string().describe('Background or occasion of revelation, only as reported in the provided tafsir. Empty string if the tafsir reports none.'),
   lessons: z.array(z.string()).describe('2-4 lessons (sabaq) to take from this ayah'),
   allah_wants: z.array(z.string()).describe('2-4 things this ayah asks of the believer: beliefs, actions or attitudes'),
   action_today: z.string().describe('One small, concrete thing to do today in light of this ayah'),
   reflection: z.string().describe('One question for personal reflection'),
+  reminder: z.string().describe('One closing sentence to remember the ayah by, e.g. "It is a reminder that we will all be held accountable one day."'),
   related_ayahs: z.array(z.object({
     ref: z.string().describe('surah:ayah, e.g. 2:255'),
     why: z.string(),
@@ -30,8 +31,9 @@ export const NotesSchema = z.object({
 });
 
 const LANG = {
-  en: 'English',
-  ur: 'Urdu (in Urdu script)',
+  en: 'English. Write every field in simple English.',
+  ur: 'Urdu. Write every field in Urdu script (key word "arabic" stays Arabic, "transliteration" stays Latin).',
+  mix: 'mixed English and Urdu, like a bilingual student\'s notebook. Write "title", "summary", "meaning" and "context" in Urdu script. Write "lessons", "allah_wants", "action_today", "reflection", "reminder", the key word meanings, the related-ayah reasons and "source_note" in simple English.',
 };
 
 const SYSTEM = `You prepare study notes on ayahs of the Holy Qur'an for a Quran-learning app. Readers are ordinary Muslims of all ages who want to understand and act on what they recite.
@@ -44,7 +46,7 @@ Accuracy matters more than anything else:
 - Do not issue rulings (fatwas). Where scholars differ, say briefly that there are views and give the mainstream one from the tafsir.
 - Quote the Arabic of key words exactly as they appear in the given ayah text.
 
-Tone: warm, respectful and simple, the way a kind teacher explains to students. Write "Allah" (not "God"), and use ﷺ after the Prophet's name. Keep each field concise.`;
+Style: these are handwritten-style study notes, so keep them short and easy to read. Use simple words and short sentences: a phrase or one sentence per list item, two or three sentences at most for "summary", "meaning" and "context". Tone: warm and respectful, the way a kind teacher explains to students. Write "Allah" (not "God"), and use ﷺ after the Prophet's name.`;
 
 export function createNotesService({ cacheDir, tafsirStore, client }) {
   const enabled = Boolean(client) || Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_BASE_URL);
@@ -69,7 +71,7 @@ export function createNotesService({ cacheDir, tafsirStore, client }) {
         ? `<tafsir source="${tafsir.source}"${tafsir.coversAyahs.length > 1 ? ` covers="${tafsir.coversAyahs.join(', ')}"` : ''}>\n${tafsir.text}\n</tafsir>`
         : '<tafsir>Not available for this request.</tafsir>',
       '',
-      `Write the study notes for ayah ${ayah.surah}:${ayah.number} in ${LANG[lang]}. If the tafsir covers several ayahs, focus on this one.`,
+      `Write the study notes for ayah ${ayah.surah}:${ayah.number}. Language: ${LANG[lang]} If the tafsir covers several ayahs, focus on this one.`,
     ].join('\n');
 
     const response = await anthropic.beta.messages.parse({
@@ -97,7 +99,7 @@ export function createNotesService({ cacheDir, tafsirStore, client }) {
     };
   }
 
-  async function get(ayah, lang = 'en') {
+  async function get(ayah, lang = 'mix') {
     if (!LANG[lang]) lang = 'en';
     const file = path.join(cacheDir, 'notes', lang, `${ayah.surah}_${ayah.number}.json`);
     try {
