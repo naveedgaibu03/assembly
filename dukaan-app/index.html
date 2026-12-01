@@ -306,7 +306,7 @@ const UNITS = ['kg','bag','packet','carton','litre','piece','dozen','box','tin']
 
 /* ================= Storage ================= */
 const KEY = 'dukaan-data-v1';
-function blank(){ return { settings:{lang:'', shop:'', phone:'', cur:'₹', cc:'91'}, products:[], customers:[], txns:[] }; }
+function blank(){ return { settings:{lang:'', shop:'Ibrahim Traders', phone:'', cur:'₹', cc:'91'}, products:[], customers:[], txns:[] }; }
 let D = load();
 function load(){
   try{ const s = localStorage.getItem(KEY); if(s){ const d = JSON.parse(s); return Object.assign(blank(), d, {settings:Object.assign(blank().settings, d.settings||{})}); } }catch(e){}
