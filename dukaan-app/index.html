@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>Dukaan Khata</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{
+  --bg:#f6f5f1; --card:#ffffff; --ink:#1c1917; --muted:#78716c; --line:#e7e5e4;
+  --brand:#0f766e; --brand-ink:#ffffff; --brand-soft:#ccfbf1;
+  --red:#b91c1c; --red-soft:#fee2e2; --amber:#b45309; --amber-soft:#fef3c7; --green:#15803d; --green-soft:#dcfce7;
+  --shadow:0 1px 2px rgba(0,0,0,.06),0 2px 8px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#121212; --card:#1e1e1e; --ink:#f5f5f4; --muted:#a8a29e; --line:#2e2e2e;
+    --brand:#2dd4bf; --brand-ink:#042f2e; --brand-soft:#134e4a;
+    --red:#f87171; --red-soft:#3b1515; --amber:#fbbf24; --amber-soft:#3a2a0a; --green:#4ade80; --green-soft:#0f2e1a;
+    --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Nastaliq Urdu","Noto Sans Arabic",sans-serif;font-size:16px;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--brand);color:var(--brand-ink);padding:12px 16px;display:flex;align-items:center;gap:8px}
+header h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:rgba(255,255,255,.18);color:inherit;border:0;border-radius:10px;padding:8px 10px;font-size:14px;font-weight:600}
+main{max-width:640px;margin:0 auto;padding:16px 16px 80px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--muted);padding:8px 2px 10px;font-size:12px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--brand);font-weight:700}
+h2{font-size:17px;margin:20px 0 10px}
+h2:first-child{margin-top:0}
+.card{background:var(--card);border-radius:14px;padding:14px;box-shadow:var(--shadow);border:1px solid var(--line);margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;box-shadow:var(--shadow)}
+.stat .k{font-size:13px;color:var(--muted)}
+.stat .v{font-size:22px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+.stat.red .v{color:var(--red)} .stat.green .v{color:var(--green)}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.num{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.red{color:var(--red)} .green{color:var(--green)} .amber{color:var(--amber)}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px}
+.b-red{background:var(--red-soft);color:var(--red)} .b-amber{background:var(--amber-soft);color:var(--amber)} .b-green{background:var(--green-soft);color:var(--green)}
+.list .item{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+.list .item .name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.btn{border:0;border-radius:12px;padding:12px 14px;font-size:15px;font-weight:600;background:var(--brand);color:var(--brand-ink);min-height:44px}
+button.btn.sec{background:var(--brand-soft);color:var(--ink)}
+button.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+button.btn.danger{background:var(--red-soft);color:var(--red)}
+button.btn.wa{background:#25d366;color:#05371b}
+button.btn.sm{padding:8px 10px;min-height:36px;font-size:14px;border-radius:10px}
+button.btn.full{width:100%}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btns .btn{flex:1}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,select:focus{outline:2px solid var(--brand);outline-offset:-1px}
+.search{margin-bottom:10px}
+.fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:6;border-radius:999px;padding:14px 18px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+[dir=rtl] .fab{right:auto;left:16px}
+.line{display:grid;grid-template-columns:1fr 72px 84px 32px;gap:6px;align-items:center;margin-bottom:8px}
+.line input,.line select{padding:9px 8px;font-size:15px}
+.line .x{border:0;background:none;color:var(--red);font-size:22px;padding:0}
+.lineamt{grid-column:1/-1;font-size:13px;color:var(--muted);margin-top:-4px;margin-bottom:6px;text-align:end}
+.total{font-size:26px;font-weight:800}
+.empty{text-align:center;color:var(--muted);padding:28px 8px}
+.seg{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px}
+.seg button.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.modal{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
+.modal.show{display:flex}
+.sheet{background:var(--card);width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 6px;font-size:18px}
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.langs button{padding:18px 8px;font-size:18px;border-radius:14px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font-weight:700}
+.langs button.on{border-color:var(--brand);background:var(--brand-soft)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1}
+.ledger td{padding:8px 4px;border-bottom:1px solid var(--line);font-size:14px;vertical-align:top}
+.ledger{width:100%;border-collapse:collapse}
+.ledger td:last-child,.ledger td:nth-child(3){text-align:end}
+.rate-in{width:110px;text-align:end;font-weight:700}
+#printArea{display:none}
+@media print{
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{display:block;position:absolute;left:0;top:0;width:100%;padding:12px;color:#000;font-size:13px}
+  #printArea table{width:100%;border-collapse:collapse}
+  #printArea td,#printArea th{border-bottom:1px solid #999;padding:4px;text-align:start}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="shopTitle">Dukaan Khata</h1>
+  <button id="langBtn" onclick="openLang()">अ/A</button>
+  <button onclick="openSettings()" aria-label="Settings">⚙︎</button>
+</header>
+<main id="view"></main>
+<nav id="nav"></nav>
+<div class="modal" id="modal" onclick="if(event.target===this)closeModal()"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+/* ================= Translations ================= */
+const LANGS = { en:'English', hi:'हिंदी', ur:'اردو', hl:'Hinglish' };
+const T = {
+en:{home:'Home',bill:'Bill',khata:'Khata',stock:'Stock',rates:'Rates',settings:'Settings',
+ todaySales:'Today’s sales',cashIn:'Cash received today',udhaarGiven:'Udhaar given today',totalDue:'Total pending (all customers)',
+ lowStock:'Low stock',expiringSoon:'Expiring soon',monthSales:'This month sales',monthProfit:'This month profit',topItems:'Top items this month',
+ recent:'Recent entries',noData:'Nothing here yet',
+ newBill:'New bill',customer:'Customer',walkIn:'Cash customer (walk-in)',addItem:'+ Add item',item:'Item',qty:'Qty',rate:'Rate',amount:'Amount',
+ total:'Total',paidNow:'Paid now',balanceToKhata:'Goes to udhaar',saveBill:'Save bill',shareWA:'Send on WhatsApp',print:'Print',
+ billSaved:'Bill saved',selectItem:'Select item',prevDue:'Previous balance',grandDue:'Total balance',emptyBill:'Add at least one item',walkInFull:'Cash customer must pay full amount',
+ customers:'Customers',addCustomer:'Add customer',name:'Name',phone:'Phone',address:'Address / Shop',due:'Due',advance:'Advance',settled:'Settled',
+ receivePayment:'Receive payment',remind:'Remind',call:'Call',ledger:'Ledger',daysAgo:'{n} days ago',lastPay:'Last payment',never:'Never',
+ sortDue:'Highest due',sortOld:'Oldest unpaid',sortName:'A–Z',search:'Search…',sale:'Sale',payment:'Payment',
+ products:'Products',addProduct:'Add product',unit:'Unit',buyPrice:'Buy price',sellPrice:'Sell price',inStock:'In stock',lowAt:'Alert when stock below',
+ expiry:'Expiry date (optional)',addStock:'+ Stock',stockAdded:'Stock updated',edit:'Edit',delete:'Delete',save:'Save',cancel:'Cancel',
+ confirmDelete:'Delete this? It cannot be undone.',outOf:'Out of stock',all:'All',qtyAdd:'Quantity received',
+ rateList:'Today’s rate list',shareRates:'Share rate list on WhatsApp',ratesNote:'Change a price and it saves by itself.',updated:'Updated',
+ language:'Language',shopName:'Shop name',ownerPhone:'Shop phone',currency:'Currency symbol',country:'Country code for WhatsApp',
+ backup:'Download backup',restore:'Restore from backup',backupHint:'Data stays only on this phone. Download a backup every week and keep it safe (send it to yourself on WhatsApp).',
+ restored:'Backup restored',invalidFile:'This file is not a valid backup',clearAll:'Delete all data',confirmClear:'This deletes ALL customers, stock and bills from this phone. Continue?',
+ demo:'Load demo data to try',welcome:'Welcome! Choose your language',installHint:'Tip: In Chrome, tap ⋮ → “Add to Home screen” to use this like an app.',
+ reminderMsg:'Hello {name}, this is a reminder from {shop}. Your pending balance is {amt}. Please pay at your earliest. Thank you.',
+ billHead:'Bill',date:'Date',note:'Note (optional)',items:'items',profit:'Profit',save2:'Saved',deleted:'Deleted',bills:'Bills',viewBill:'View',
+ u_kg:'kg',u_bag:'bag',u_packet:'packet',u_carton:'carton',u_litre:'litre',u_piece:'piece',u_dozen:'dozen',u_box:'box',u_tin:'tin'},
+hi:{home:'होम',bill:'बिल',khata:'खाता',stock:'स्टॉक',rates:'रेट',settings:'सेटिंग',
+ todaySales:'आज की बिक्री',cashIn:'आज आया कैश',udhaarGiven:'आज दिया उधार',totalDue:'कुल बाकी (सब ग्राहक)',
+ lowStock:'कम स्टॉक',expiringSoon:'जल्द एक्सपायर',monthSales:'इस महीने की बिक्री',monthProfit:'इस महीने का मुनाफ़ा',topItems:'इस महीने सबसे ज़्यादा बिका',
+ recent:'हाल की एंट्री',noData:'अभी कुछ नहीं है',
+ newBill:'नया बिल',customer:'ग्राहक',walkIn:'नकद ग्राहक',addItem:'+ सामान जोड़ें',item:'सामान',qty:'मात्रा',rate:'रेट',amount:'रकम',
+ total:'कुल',paidNow:'अभी दिए',balanceToKhata:'उधार में जाएगा',saveBill:'बिल सेव करें',shareWA:'WhatsApp पर भेजें',print:'प्रिंट',
+ billSaved:'बिल सेव हो गया',selectItem:'सामान चुनें',prevDue:'पिछला बाकी',grandDue:'कुल बाकी',emptyBill:'कम से कम एक सामान जोड़ें',walkInFull:'नकद ग्राहक को पूरा पैसा देना होगा',
+ customers:'ग्राहक',addCustomer:'ग्राहक जोड़ें',name:'नाम',phone:'फ़ोन',address:'पता / दुकान',due:'बाकी',advance:'एडवांस',settled:'हिसाब बराबर',
+ receivePayment:'पैसा लिया',remind:'याद दिलाएँ',call:'कॉल',ledger:'खाता बही',daysAgo:'{n} दिन पहले',lastPay:'आखिरी भुगतान',never:'कभी नहीं',
+ sortDue:'सबसे ज़्यादा बाकी',sortOld:'सबसे पुराना बाकी',sortName:'नाम से',search:'खोजें…',sale:'बिक्री',payment:'भुगतान',
+ products:'सामान',addProduct:'सामान जोड़ें',unit:'इकाई',buyPrice:'खरीद रेट',sellPrice:'बिक्री रेट',inStock:'स्टॉक में',lowAt:'इससे कम होने पर अलर्ट',
+ expiry:'एक्सपायरी तारीख (ज़रूरी नहीं)',addStock:'+ स्टॉक',stockAdded:'स्टॉक अपडेट हुआ',edit:'बदलें',delete:'हटाएँ',save:'सेव',cancel:'रद्द',
+ confirmDelete:'इसे हटाना है? वापस नहीं आएगा।',outOf:'स्टॉक खत्म',all:'सब',qtyAdd:'कितना माल आया',
+ rateList:'आज की रेट लिस्ट',shareRates:'रेट लिस्ट WhatsApp पर भेजें',ratesNote:'रेट बदलते ही अपने आप सेव हो जाता है।',updated:'अपडेट',
+ language:'भाषा',shopName:'दुकान का नाम',ownerPhone:'दुकान का फ़ोन',currency:'मुद्रा चिह्न',country:'WhatsApp के लिए देश कोड',
+ backup:'बैकअप डाउनलोड करें',restore:'बैकअप से वापस लाएँ',backupHint:'डेटा सिर्फ़ इसी फ़ोन में रहता है। हर हफ़्ते बैकअप डाउनलोड करें और संभालकर रखें (खुद को WhatsApp पर भेज दें)।',
+ restored:'बैकअप वापस आ गया',invalidFile:'यह सही बैकअप फ़ाइल नहीं है',clearAll:'सारा डेटा मिटाएँ',confirmClear:'इस फ़ोन से सारे ग्राहक, स्टॉक और बिल मिट जाएँगे। आगे बढ़ें?',
+ demo:'आज़माने के लिए डेमो डेटा डालें',welcome:'स्वागत है! अपनी भाषा चुनें',installHint:'टिप: Chrome में ⋮ → “Add to Home screen” दबाएँ, ऐप की तरह चलेगा।',
+ reminderMsg:'नमस्ते {name} जी, {shop} की ओर से याद दिलाना था कि आपका {amt} बाकी है। कृपया जल्द भुगतान करें। धन्यवाद।',
+ billHead:'बिल',date:'तारीख',note:'नोट (ज़रूरी नहीं)',items:'सामान',profit:'मुनाफ़ा',save2:'सेव हुआ',deleted:'हटा दिया',bills:'बिल',viewBill:'देखें',
+ u_kg:'किलो',u_bag:'बोरी',u_packet:'पैकेट',u_carton:'कार्टन',u_litre:'लीटर',u_piece:'पीस',u_dozen:'दर्जन',u_box:'डिब्बा',u_tin:'टिन'},
+ur:{home:'ہوم',bill:'بل',khata:'کھاتہ',stock:'اسٹاک',rates:'ریٹ',settings:'سیٹنگ',
+ todaySales:'آج کی فروخت',cashIn:'آج آیا کیش',udhaarGiven:'آج دیا اُدھار',totalDue:'کل بقایا (سب گاہک)',
+ lowStock:'کم اسٹاک',expiringSoon:'جلد ایکسپائر',monthSales:'اس مہینے کی فروخت',monthProfit:'اس مہینے کا منافع',topItems:'اس مہینے سب سے زیادہ بکا',
+ recent:'حالیہ اندراج',noData:'ابھی کچھ نہیں ہے',
+ newBill:'نیا بل',customer:'گاہک',walkIn:'نقد گاہک',addItem:'+ سامان شامل کریں',item:'سامان',qty:'مقدار',rate:'ریٹ',amount:'رقم',
+ total:'کل',paidNow:'ابھی دیے',balanceToKhata:'اُدھار میں جائے گا',saveBill:'بل محفوظ کریں',shareWA:'WhatsApp پر بھیجیں',print:'پرنٹ',
+ billSaved:'بل محفوظ ہو گیا',selectItem:'سامان چُنیں',prevDue:'پچھلا بقایا',grandDue:'کل بقایا',emptyBill:'کم از کم ایک سامان شامل کریں',walkInFull:'نقد گاہک کو پوری رقم دینی ہوگی',
+ customers:'گاہک',addCustomer:'گاہک شامل کریں',name:'نام',phone:'فون',address:'پتہ / دکان',due:'بقایا',advance:'ایڈوانس',settled:'حساب برابر',
+ receivePayment:'رقم وصول',remind:'یاد دلائیں',call:'کال',ledger:'کھاتہ بہی',daysAgo:'{n} دن پہلے',lastPay:'آخری ادائیگی',never:'کبھی نہیں',
+ sortDue:'سب سے زیادہ بقایا',sortOld:'سب سے پرانا بقایا',sortName:'نام سے',search:'تلاش…',sale:'فروخت',payment:'ادائیگی',
+ products:'سامان',addProduct:'سامان شامل کریں',unit:'اکائی',buyPrice:'خرید ریٹ',sellPrice:'فروخت ریٹ',inStock:'اسٹاک میں',lowAt:'اس سے کم پر الرٹ',
+ expiry:'ایکسپائری تاریخ (اختیاری)',addStock:'+ اسٹاک',stockAdded:'اسٹاک اپڈیٹ ہوا',edit:'بدلیں',delete:'حذف',save:'محفوظ',cancel:'منسوخ',
+ confirmDelete:'کیا اسے حذف کرنا ہے؟ واپس نہیں آئے گا۔',outOf:'اسٹاک ختم',all:'سب',qtyAdd:'کتنا مال آیا',
+ rateList:'آج کی ریٹ لسٹ',shareRates:'ریٹ لسٹ WhatsApp پر بھیجیں',ratesNote:'ریٹ بدلتے ہی خود محفوظ ہو جاتا ہے۔',updated:'اپڈیٹ',
+ language:'زبان',shopName:'دکان کا نام',ownerPhone:'دکان کا فون',currency:'کرنسی نشان',country:'WhatsApp کے لیے ملک کوڈ',
+ backup:'بیک اپ ڈاؤن لوڈ کریں',restore:'بیک اپ سے واپس لائیں',backupHint:'ڈیٹا صرف اسی فون میں رہتا ہے۔ ہر ہفتے بیک اپ ڈاؤن لوڈ کریں اور سنبھال کر رکھیں (خود کو WhatsApp پر بھیج دیں)۔',
+ restored:'بیک اپ واپس آ گیا',invalidFile:'یہ درست بیک اپ فائل نہیں ہے',clearAll:'سارا ڈیٹا مٹائیں',confirmClear:'اس فون سے سارے گاہک، اسٹاک اور بل مٹ جائیں گے۔ آگے بڑھیں؟',
+ demo:'آزمانے کے لیے ڈیمو ڈیٹا ڈالیں',welcome:'خوش آمدید! اپنی زبان چُنیں',installHint:'ٹِپ: Chrome میں ⋮ → “Add to Home screen” دبائیں، ایپ کی طرح چلے گا۔',
+ reminderMsg:'السلام علیکم {name} صاحب، {shop} کی طرف سے یاد دہانی: آپ کا {amt} بقایا ہے۔ براہ کرم جلد ادائیگی کریں۔ شکریہ۔',
+ billHead:'بل',date:'تاریخ',note:'نوٹ (اختیاری)',items:'سامان',profit:'منافع',save2:'محفوظ ہوا',deleted:'حذف ہو گیا',bills:'بل',viewBill:'دیکھیں',
+ u_kg:'کلو',u_bag:'بوری',u_packet:'پیکٹ',u_carton:'کارٹن',u_litre:'لیٹر',u_piece:'پیس',u_dozen:'درجن',u_box:'ڈبہ',u_tin:'ٹین'},
+hl:{home:'Home',bill:'Bill',khata:'Khata',stock:'Stock',rates:'Rate',settings:'Setting',
+ todaySales:'Aaj ki bikri',cashIn:'Aaj aaya cash',udhaarGiven:'Aaj diya udhaar',totalDue:'Kul baaki (sab customer)',
+ lowStock:'Kam stock',expiringSoon:'Jaldi expire',monthSales:'Is mahine ki bikri',monthProfit:'Is mahine ka munafa',topItems:'Is mahine sabse zyada bika',
+ recent:'Haal ki entry',noData:'Abhi kuch nahi hai',
+ newBill:'Naya bill',customer:'Customer',walkIn:'Cash customer',addItem:'+ Saaman jodo',item:'Saaman',qty:'Maatra',rate:'Rate',amount:'Rakam',
+ total:'Kul',paidNow:'Abhi diye',balanceToKhata:'Udhaar mein jayega',saveBill:'Bill save karo',shareWA:'WhatsApp pe bhejo',print:'Print',
+ billSaved:'Bill save ho gaya',selectItem:'Saaman chuno',prevDue:'Pichla baaki',grandDue:'Kul baaki',emptyBill:'Kam se kam ek saaman jodo',walkInFull:'Cash customer ko poora paisa dena hoga',
+ customers:'Customer',addCustomer:'Customer jodo',name:'Naam',phone:'Phone',address:'Pata / Dukaan',due:'Baaki',advance:'Advance',settled:'Hisaab barabar',
+ receivePayment:'Paisa liya',remind:'Yaad dilao',call:'Call',ledger:'Khata bahi',daysAgo:'{n} din pehle',lastPay:'Aakhri payment',never:'Kabhi nahi',
+ sortDue:'Sabse zyada baaki',sortOld:'Sabse purana baaki',sortName:'Naam se',search:'Dhoondho…',sale:'Bikri',payment:'Payment',
+ products:'Saaman',addProduct:'Saaman jodo',unit:'Unit',buyPrice:'Khareed rate',sellPrice:'Bikri rate',inStock:'Stock mein',lowAt:'Isse kam hone pe alert',
+ expiry:'Expiry date (zaroori nahi)',addStock:'+ Stock',stockAdded:'Stock update hua',edit:'Badlo',delete:'Hatao',save:'Save',cancel:'Cancel',
+ confirmDelete:'Isse hatana hai? Wapas nahi aayega.',outOf:'Stock khatam',all:'Sab',qtyAdd:'Kitna maal aaya',
+ rateList:'Aaj ki rate list',shareRates:'Rate list WhatsApp pe bhejo',ratesNote:'Rate badalte hi apne aap save ho jata hai.',updated:'Update',
+ language:'Bhasha',shopName:'Dukaan ka naam',ownerPhone:'Dukaan ka phone',currency:'Currency nishaan',country:'WhatsApp ke liye country code',
+ backup:'Backup download karo',restore:'Backup se wapas lao',backupHint:'Data sirf isi phone mein rehta hai. Har hafte backup download karo aur sambhaal ke rakho (khud ko WhatsApp pe bhej do).',
+ restored:'Backup wapas aa gaya',invalidFile:'Ye sahi backup file nahi hai',clearAll:'Saara data mitao',confirmClear:'Is phone se saare customer, stock aur bill mit jayenge. Aage badhein?',
+ demo:'Try karne ke liye demo data daalo',welcome:'Swagat hai! Apni bhasha chuno',installHint:'Tip: Chrome mein ⋮ → “Add to Home screen” dabao, app ki tarah chalega.',
+ reminderMsg:'Namaste {name} ji, {shop} ki taraf se yaad dilana tha ki aapka {amt} baaki hai. Kripya jaldi payment karein. Dhanyavaad.',
+ billHead:'Bill',date:'Tareekh',note:'Note (zaroori nahi)',items:'saaman',profit:'Munafa',save2:'Save hua',deleted:'Hata diya',bills:'Bill',viewBill:'Dekho',
+ u_kg:'kg',u_bag:'bori',u_packet:'packet',u_carton:'carton',u_litre:'litre',u_piece:'piece',u_dozen:'darjan',u_box:'dibba',u_tin:'tin'}
+};
+const UNITS = ['kg','bag','packet','carton','litre','piece','dozen','box','tin'];
+
+/* ================= Storage ================= */
+const KEY = 'dukaan-data-v1';
+function blank(){ return { settings:{lang:'', shop:'', phone:'', cur:'₹', cc:'91'}, products:[], customers:[], txns:[] }; }
+let D = load();
+function load(){
+  try{ const s = localStorage.getItem(KEY); if(s){ const d = JSON.parse(s); return Object.assign(blank(), d, {settings:Object.assign(blank().settings, d.settings||{})}); } }catch(e){}
+  return blank();
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(D)); }catch(e){ toast('⚠ Storage error'); } }
+
+/* ================= Helpers ================= */
+const t = (k, vars) => { let s = (T[D.settings.lang||'en']||T.en)[k] ?? T.en[k] ?? k; if(vars) for(const v in vars) s = s.replace('{'+v+'}', vars[v]); return s; };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const num = v => { const n = parseFloat(String(v).replace(/,/g,'')); return isFinite(n) ? n : 0; };
+const r2 = n => Math.round(n*100)/100;
+const money = n => (D.settings.cur||'₹') + ' ' + r2(n).toLocaleString('en-IN', {maximumFractionDigits:2});
+const qtyFmt = n => r2(n).toLocaleString('en-IN', {maximumFractionDigits:2});
+const dayKey = d => { const x = new Date(d); return x.getFullYear()+'-'+(x.getMonth()+1)+'-'+x.getDate(); };
+const monthKey = d => { const x = new Date(d); return x.getFullYear()+'-'+x.getMonth(); };
+const fmtDate = d => new Date(d).toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
+const fmtDT = d => new Date(d).toLocaleString('en-IN', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'});
+const daysSince = d => Math.floor((Date.now() - new Date(d).getTime()) / 86400000);
+const unitName = u => t('u_'+u);
+const prod = id => D.products.find(p => p.id === id);
+const cust = id => D.customers.find(c => c.id === id);
+function toast(msg){ const el = $('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('show'), 2000); }
+function balance(cid){ let b = 0; for(const x of D.txns) if(x.cid === cid){ b += (x.type === 'sale' ? x.total - x.paid : -x.paid); } return r2(b); }
+function lastPayment(cid){ let last = null; for(const x of D.txns) if(x.cid === cid && x.paid > 0 && (!last || x.date > last)) last = x.date; return last; }
+function waNumber(phone){ let p = String(phone||'').replace(/\D/g,''); if(!p) return ''; if(p.length === 10) p = (D.settings.cc||'91') + p; if(p.length === 11 && p[0] === '0') p = (D.settings.cc||'91') + p.slice(1); return p; }
+function openWA(phone, text){ const n = waNumber(phone); window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(text), '_blank'); }
+const shopName = () => D.settings.shop || 'Dukaan Khata';
+
+/* ================= Shell ================= */
+const ICONS = {
+ home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+ bill:'<path d="M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4"/>',
+ khata:'<path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 9h8M8 13h5"/>',
+ stock:'<path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/>',
+ rates:'<path d="M20 12l-8 8-9-9V3h8zM7.5 7.5h.01"/>'
+};
+let tab = 'home';
+function renderNav(){
+  $('nav').innerHTML = Object.keys(ICONS).map(k => `<button class="${tab===k?'on':''}" onclick="go('${k}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>${t(k)}</button>`).join('');
+}
+function go(k){ tab = k; render(); window.scrollTo(0,0); }
+function render(){
+  const lang = D.settings.lang || 'en';
+  document.documentElement.lang = lang === 'hl' ? 'hi' : lang;
+  document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
+  $('shopTitle').textContent = shopName();
+  document.title = shopName();
+  renderNav();
+  ({home:renderHome, bill:renderBill, khata:renderKhata, stock:renderStock, rates:renderRates})[tab]();
+}
+function modal(html){ $('sheet').innerHTML = html; $('modal').classList.add('show'); }
+function closeModal(){ $('modal').classList.remove('show'); }
+
+/* ================= Home / Dashboard ================= */
+function renderHome(){
+  const today = dayKey(Date.now()), month = monthKey(Date.now());
+  let sales = 0, cash = 0, udhaar = 0, mSales = 0, mProfit = 0; const top = {};
+  for(const x of D.txns){
+    const isToday = dayKey(x.date) === today, isMonth = monthKey(x.date) === month;
+    if(isToday){ cash += x.paid; if(x.type === 'sale'){ sales += x.total; udhaar += Math.max(0, x.total - x.paid); } }
+    if(isMonth && x.type === 'sale'){
+      mSales += x.total;
+      for(const l of x.items){ mProfit += (l.rate - (l.cost||0)) * l.qty; top[l.name] = (top[l.name]||0) + l.qty*l.rate; }
+    }
+  }
+  const totalDue = D.customers.reduce((s,c) => s + Math.max(0, balance(c.id)), 0);
+  const low = D.products.filter(p => p.stock <= (p.lowAt||0));
+  const soon = D.products.filter(p => p.expiry && (new Date(p.expiry) - Date.now()) < 30*86400000);
+  const topList = Object.entries(top).sort((a,b) => b[1]-a[1]).slice(0,5);
+  const recent = D.txns.slice().sort((a,b) => b.date.localeCompare(a.date)).slice(0,8);
+
+  let h = `<div class="grid">
+    <div class="stat"><div class="k">${t('todaySales')}</div><div class="v">${money(sales)}</div></div>
+    <div class="stat green"><div class="k">${t('cashIn')}</div><div class="v">${money(cash)}</div></div>
+    <div class="stat"><div class="k">${t('udhaarGiven')}</div><div class="v">${money(udhaar)}</div></div>
+    <div class="stat red"><div class="k">${t('totalDue')}</div><div class="v">${money(totalDue)}</div></div>
+    <div class="stat"><div class="k">${t('monthSales')}</div><div class="v">${money(mSales)}</div></div>
+    <div class="stat green"><div class="k">${t('monthProfit')}</div><div class="v">${money(mProfit)}</div></div>
+  </div>
+  <div class="btns"><button class="btn full" onclick="go('bill')">🧾 ${t('newBill')}</button></div>`;
+
+  if(!D.products.length && !D.customers.length){
+    h += `<div class="card empty">${t('noData')}<div class="btns"><button class="btn sec" onclick="loadDemo()">${t('demo')}</button></div><p class="muted">${t('installHint')}</p></div>`;
+  }
+  if(low.length){
+    h += `<h2>⚠ ${t('lowStock')} (${low.length})</h2><div class="card list">` + low.map(p => `<div class="item"><div class="grow name">${esc(p.name)}</div><span class="badge ${p.stock<=0?'b-red':'b-amber'}">${p.stock<=0?t('outOf'):qtyFmt(p.stock)+' '+unitName(p.unit)}</span></div>`).join('') + `</div>`;
+  }
+  if(soon.length){
+    h += `<h2>⏳ ${t('expiringSoon')}</h2><div class="card list">` + soon.map(p => `<div class="item"><div class="grow name">${esc(p.name)}</div><span class="badge ${new Date(p.expiry)<Date.now()?'b-red':'b-amber'}">${fmtDate(p.expiry)}</span></div>`).join('') + `</div>`;
+  }
+  if(topList.length){
+    h += `<h2>${t('topItems')}</h2><div class="card list">` + topList.map(([n,v]) => `<div class="item"><div class="grow name">${esc(n)}</div><span class="num">${money(v)}</span></div>`).join('') + `</div>`;
+  }
+  if(recent.length){
+    h += `<h2>${t('recent')}</h2><div class="card list">` + recent.map(x => {
+      const c = cust(x.cid);
+      return `<div class="item" onclick="${x.type==='sale'?`showBill('${x.id}')`:`openCustomer('${x.cid}')`}"><div class="grow"><div class="name">${esc(c ? c.name : t('walkIn'))}</div><div class="muted">${x.type==='sale'?t('sale')+' · '+x.items.length+' '+t('items'):t('payment')} · ${fmtDT(x.date)}</div></div><span class="num ${x.type==='payment'?'green':''}">${money(x.type==='sale'?x.total:x.paid)}</span></div>`;
+    }).join('') + `</div>`;
+  }
+  $('view').innerHTML = h;
+}
+
+/* ================= Bill ================= */
+let draft = null;
+function newDraft(cid){ draft = { cid: cid||'', lines:[{pid:'', qty:'', rate:''}], paid:'', paidTouched:false, note:'' }; }
+function draftTotal(){ return r2(draft.lines.reduce((s,l) => s + num(l.qty)*num(l.rate), 0)); }
+function renderBill(){
+  if(!draft) newDraft();
+  const prods = D.products.slice().sort((a,b) => a.name.localeCompare(b.name));
+  const custs = D.customers.slice().sort((a,b) => a.name.localeCompare(b.name));
+  let h = `<h2>🧾 ${t('newBill')}</h2><div class="card">
+    <label>${t('customer')}</label>
+    <div class="row"><select class="grow" onchange="draft.cid=this.value;if(!draft.paidTouched)draft.paid='';renderBill()">
+      <option value="">${t('walkIn')}</option>
+      ${custs.map(c => `<option value="${c.id}" ${draft.cid===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}
+    </select><button class="btn sec sm" onclick="editCustomer('',true)">+</button></div>
+    ${draft.cid ? `<div class="muted" style="margin-top:6px">${t('prevDue')}: <b class="${balance(draft.cid)>0?'red':''}">${money(balance(draft.cid))}</b></div>` : ''}
+  </div>
+  <div class="card">
+    <div class="line muted" style="font-size:12px;margin-bottom:4px"><span>${t('item')}</span><span>${t('qty')}</span><span>${t('rate')}</span><span></span></div>
+    ${draft.lines.map((l,i) => { const p = prod(l.pid); return `
+      <div class="line">
+        <select onchange="setLineItem(${i},this.value)"><option value="">${t('selectItem')}</option>${prods.map(p => `<option value="${p.id}" ${l.pid===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+        <input inputmode="decimal" placeholder="0" value="${esc(l.qty)}" oninput="draft.lines[${i}].qty=this.value;billTotals()">
+        <input inputmode="decimal" placeholder="0" value="${esc(l.rate)}" oninput="draft.lines[${i}].rate=this.value;billTotals()">
+        <button class="x" onclick="draft.lines.splice(${i},1);if(!draft.lines.length)draft.lines.push({pid:'',qty:'',rate:''});renderBill()" aria-label="remove">×</button>
+        <div class="lineamt" id="la${i}">${p ? unitName(p.unit)+' · '+t('inStock')+' '+qtyFmt(p.stock)+' · ' : ''}${money(num(l.qty)*num(l.rate))}</div>
+      </div>`; }).join('')}
+    <button class="btn sec full" onclick="draft.lines.push({pid:'',qty:'',rate:''});renderBill()">${t('addItem')}</button>
+    ${!prods.length ? `<p class="muted">→ <a href="#" onclick="go('stock');return false">${t('addProduct')}</a></p>` : ''}
+  </div>
+  <div class="card">
+    <div class="row between"><span>${t('total')}</span><span class="total" id="bTotal"></span></div>
+    <label>${t('paidNow')}</label>
+    <input inputmode="decimal" id="bPaid" ${draft.cid?'':'disabled'} oninput="draft.paid=this.value;draft.paidTouched=true;billTotals()">
+    <div class="row between" style="margin-top:8px" id="bBalRow"><span class="muted">${t('balanceToKhata')}</span><span class="num red" id="bBal"></span></div>
+    <label>${t('note')}</label>
+    <input value="${esc(draft.note)}" oninput="draft.note=this.value">
+    <div class="btns"><button class="btn full" onclick="saveBill()">✔ ${t('saveBill')}</button></div>
+  </div>`;
+  $('view').innerHTML = h;
+  billTotals();
+}
+function setLineItem(i, pid){ const p = prod(pid); draft.lines[i].pid = pid; if(p){ draft.lines[i].rate = String(p.sell||''); if(!draft.lines[i].qty) draft.lines[i].qty = '1'; } renderBill(); }
+function billTotals(){
+  const total = draftTotal();
+  draft.lines.forEach((l,i) => { const el = $('la'+i); if(el){ const p = prod(l.pid); el.textContent = (p ? unitName(p.unit)+' · '+t('inStock')+' '+qtyFmt(p.stock)+' · ' : '') + money(num(l.qty)*num(l.rate)); } });
+  $('bTotal').textContent = money(total);
+  const paidEl = $('bPaid');
+  if(!draft.cid || !draft.paidTouched){ draft.paid = String(total); paidEl.value = total ? total : ''; }
+  const bal = r2(total - num(draft.paid));
+  $('bBal').textContent = money(bal);
+  $('bBalRow').style.display = draft.cid && bal !== 0 ? '' : 'none';
+}
+function saveBill(){
+  const lines = draft.lines.filter(l => l.pid && num(l.qty) > 0);
+  if(!lines.length){ toast(t('emptyBill')); return; }
+  const items = lines.map(l => { const p = prod(l.pid); return { pid:p.id, name:p.name, unit:p.unit, qty:num(l.qty), rate:num(l.rate), cost:num(p.buy) }; });
+  const total = r2(items.reduce((s,l) => s + l.qty*l.rate, 0));
+  const paid = draft.cid ? r2(num(draft.paid)) : total;
+  const x = { id:uid(), type:'sale', cid:draft.cid, date:new Date().toISOString(), items, total, paid, note:draft.note.trim() };
+  for(const l of items){ const p = prod(l.pid); p.stock = r2(p.stock - l.qty); }
+  D.txns.push(x); save();
+  newDraft();
+  toast(t('billSaved'));
+  renderBill();
+  showBill(x.id);
+}
+function billText(x){
+  const c = cust(x.cid);
+  let s = `*${shopName()}*${D.settings.phone?' · '+D.settings.phone:''}\n${t('billHead')} · ${fmtDT(x.date)}\n${t('customer')}: ${c?c.name:t('walkIn')}\n------------------\n`;
+  for(const l of x.items) s += `${l.name}\n  ${qtyFmt(l.qty)} ${unitName(l.unit)} × ${money(l.rate)} = ${money(l.qty*l.rate)}\n`;
+  s += `------------------\n*${t('total')}: ${money(x.total)}*\n${t('paidNow')}: ${money(x.paid)}\n`;
+  if(c) s += `*${t('grandDue')}: ${money(balance(c.id))}*\n`;
+  if(x.note) s += `${x.note}\n`;
+  return s;
+}
+function showBill(id){
+  const x = D.txns.find(z => z.id === id); if(!x) return;
+  const c = cust(x.cid);
+  modal(`<h3>${t('billHead')} · ${esc(c?c.name:t('walkIn'))}</h3><div class="muted">${fmtDT(x.date)}</div>
+    <div class="list" style="margin-top:8px">${x.items.map(l => `<div class="item"><div class="grow"><div class="name">${esc(l.name)}</div><div class="muted">${qtyFmt(l.qty)} ${unitName(l.unit)} × ${money(l.rate)}</div></div><span class="num">${money(l.qty*l.rate)}</span></div>`).join('')}</div>
+    <div class="row between" style="margin-top:8px"><b>${t('total')}</b><span class="total">${money(x.total)}</span></div>
+    <div class="row between"><span class="muted">${t('paidNow')}</span><span class="num green">${money(x.paid)}</span></div>
+    ${c ? `<div class="row between"><span class="muted">${t('grandDue')}</span><span class="num red">${money(balance(c.id))}</span></div>` : ''}
+    ${x.note ? `<p class="muted">${esc(x.note)}</p>` : ''}
+    <div class="btns"><button class="btn wa" onclick="openWA('${c?esc(c.phone):''}', billText(D.txns.find(z=>z.id==='${x.id}')))">${t('shareWA')}</button><button class="btn sec" onclick="printBill('${x.id}')">🖨 ${t('print')}</button></div>
+    <div class="btns"><button class="btn ghost" onclick="closeModal()">OK</button><button class="btn danger" onclick="deleteTxn('${x.id}')">${t('delete')}</button></div>`);
+}
+function printBill(id){
+  const x = D.txns.find(z => z.id === id); const c = cust(x.cid);
+  $('printArea').innerHTML = `<h2 style="margin:0">${esc(shopName())}</h2><div>${esc(D.settings.phone)}</div><p>${t('billHead')} · ${fmtDT(x.date)}<br>${t('customer')}: ${esc(c?c.name:t('walkIn'))}</p>
+   <table><tr><th>${t('item')}</th><th>${t('qty')}</th><th>${t('rate')}</th><th>${t('amount')}</th></tr>
+   ${x.items.map(l => `<tr><td>${esc(l.name)}</td><td>${qtyFmt(l.qty)} ${unitName(l.unit)}</td><td>${money(l.rate)}</td><td>${money(l.qty*l.rate)}</td></tr>`).join('')}</table>
+   <p><b>${t('total')}: ${money(x.total)}</b><br>${t('paidNow')}: ${money(x.paid)}${c?`<br><b>${t('grandDue')}: ${money(balance(c.id))}</b>`:''}</p>`;
+  window.print();
+}
+function deleteTxn(id){
+  if(!confirm(t('confirmDelete'))) return;
+  const x = D.txns.find(z => z.id === id);
+  if(x && x.type === 'sale') for(const l of x.items){ const p = prod(l.pid); if(p) p.stock = r2(p.stock + l.qty); }
+  D.txns = D.txns.filter(z => z.id !== id); save(); closeModal(); toast(t('deleted')); render();
+}
+
+/* ================= Khata ================= */
+let kSort = 'due', kQ = '';
+function khataList(){
+  let list = D.customers.map(c => ({ c, bal:balance(c.id), lp:lastPayment(c.id) }));
+  if(kQ) list = list.filter(o => (o.c.name+' '+(o.c.phone||'')+' '+(o.c.addr||'')).toLowerCase().includes(kQ.toLowerCase()));
+  if(kSort === 'due') list.sort((a,b) => b.bal - a.bal);
+  else if(kSort === 'old') list.sort((a,b) => (b.bal>0) - (a.bal>0) || (a.lp||a.c.created||'').localeCompare(b.lp||b.c.created||''));
+  else list.sort((a,b) => a.c.name.localeCompare(b.c.name));
+  return list;
+}
+function renderKhata(){
+  const totalDue = D.customers.reduce((s,c) => s + Math.max(0, balance(c.id)), 0);
+  $('view').innerHTML = `<div class="stat red" style="margin-bottom:12px"><div class="k">${t('totalDue')}</div><div class="v">${money(totalDue)}</div></div>
+   <input class="search" placeholder="${t('search')}" value="${esc(kQ)}" oninput="kQ=this.value;renderKhataList()">
+   <div class="seg">${['due','old','name'].map(s => `<button class="${kSort===s?'on':''}" onclick="kSort='${s}';renderKhata()">${t(s==='due'?'sortDue':s==='old'?'sortOld':'sortName')}</button>`).join('')}</div>
+   <div class="card list" id="kList"></div>
+   <button class="btn fab" onclick="editCustomer('')">+ ${t('addCustomer')}</button>`;
+  renderKhataList();
+}
+function renderKhataList(){
+  const list = khataList();
+  $('kList').innerHTML = list.length ? list.map(({c,bal,lp}) => `
+    <div class="item" onclick="openCustomer('${c.id}')">
+      <div class="grow"><div class="name">${esc(c.name)}</div><div class="muted">${t('lastPay')}: ${lp ? t('daysAgo',{n:daysSince(lp)}) : t('never')}</div></div>
+      <div style="text-align:end"><div class="num ${bal>0?'red':bal<0?'green':''}">${money(Math.abs(bal))}</div><div class="muted">${bal>0?t('due'):bal<0?t('advance'):t('settled')}</div></div>
+    </div>`).join('') : `<div class="empty">${t('noData')}</div>`;
+}
+function editCustomer(id, fromBill){
+  const c = cust(id) || { name:'', phone:'', addr:'' };
+  modal(`<h3>${id ? t('edit') : t('addCustomer')}</h3>
+    <label>${t('name')}</label><input id="fName" value="${esc(c.name)}">
+    <label>${t('phone')}</label><input id="fPhone" inputmode="tel" value="${esc(c.phone)}">
+    <label>${t('address')}</label><input id="fAddr" value="${esc(c.addr)}">
+    <div class="btns"><button class="btn ghost" onclick="closeModal()">${t('cancel')}</button><button class="btn" onclick="saveCustomer('${id}',${!!fromBill})">${t('save')}</button></div>
+    ${id ? `<div class="btns"><button class="btn danger" onclick="deleteCustomer('${id}')">${t('delete')}</button></div>` : ''}`);
+  setTimeout(() => $('fName')?.focus(), 50);
+}
+function saveCustomer(id, fromBill){
+  const name = $('fName').value.trim(); if(!name){ $('fName').focus(); return; }
+  let c = cust(id);
+  if(!c){ c = { id:uid(), created:new Date().toISOString() }; D.customers.push(c); }
+  c.name = name; c.phone = $('fPhone').value.trim(); c.addr = $('fAddr').value.trim();
+  save(); closeModal(); toast(t('save2'));
+  if(fromBill){ draft.cid = c.id; draft.paidTouched = false; }
+  render();
+}
+function deleteCustomer(id){
+  if(!confirm(t('confirmDelete'))) return;
+  D.customers = D.customers.filter(c => c.id !== id); D.txns = D.txns.filter(x => x.cid !== id);
+  save(); closeModal(); render();
+}
+function openCustomer(id){
+  const c = cust(id); if(!c) return;
+  const bal = balance(id);
+  const txns = D.txns.filter(x => x.cid === id).sort((a,b) => a.date.localeCompare(b.date));
+  let run = 0; const rows = txns.map(x => { run += x.type === 'sale' ? x.total - x.paid : -x.paid; return { x, run:r2(run) }; }).reverse();
+  modal(`<div class="row between"><h3 class="grow">${esc(c.name)}</h3><button class="btn ghost sm" onclick="editCustomer('${id}')">${t('edit')}</button></div>
+    <div class="muted">${esc(c.phone)} ${c.addr ? '· '+esc(c.addr) : ''}</div>
+    <div class="stat ${bal>0?'red':'green'}" style="margin-top:10px"><div class="k">${bal>0?t('due'):bal<0?t('advance'):t('settled')}</div><div class="v">${money(Math.abs(bal))}</div></div>
+    <div class="btns">
+      <button class="btn" onclick="receivePayment('${id}')">💰 ${t('receivePayment')}</button>
+      <button class="btn sec" onclick="closeModal();newDraft('${id}');go('bill')">🧾 ${t('bill')}</button>
+    </div>
+    <div class="btns">
+      ${bal > 0 ? `<button class="btn wa" onclick="openWA('${esc(c.phone)}', t('reminderMsg',{name:cust('${id}').name, amt:money(balance('${id}')), shop:shopName()}))">${t('remind')}</button>` : ''}
+      ${c.phone ? `<button class="btn ghost" onclick="location.href='tel:${esc(c.phone)}'">📞 ${t('call')}</button>` : ''}
+    </div>
+    <h2>${t('ledger')}</h2>
+    ${rows.length ? `<table class="ledger">${rows.map(({x,run}) => `<tr onclick="${x.type==='sale'?`showBill('${x.id}')`:`if(confirm(t('confirmDelete')))deleteTxnDirect('${x.id}','${id}')`}">
+      <td>${fmtDate(x.date)}<div class="muted">${x.type==='sale'?t('sale')+' · '+x.items.length+' '+t('items'):t('payment')}${x.note?' · '+esc(x.note):''}</div></td>
+      <td>${x.type==='sale'?`<span class="num">${money(x.total)}</span>${x.paid?`<div class="muted green">−${money(x.paid)}</div>`:''}`:''}</td>
+      <td>${x.type==='payment'?`<span class="num green">−${money(x.paid)}</span>`:''}</td>
+      <td class="num ${run>0?'red':''}">${money(run)}</td></tr>`).join('')}</table>` : `<div class="empty">${t('noData')}</div>`}
+    <div class="btns"><button class="btn ghost" onclick="closeModal()">OK</button></div>`);
+}
+function deleteTxnDirect(id, cid){ D.txns = D.txns.filter(z => z.id !== id); save(); render(); openCustomer(cid); }
+function receivePayment(id){
+  const c = cust(id); const bal = balance(id);
+  modal(`<h3>💰 ${t('receivePayment')} · ${esc(c.name)}</h3><div class="muted">${t('due')}: ${money(bal)}</div>
+    <label>${t('amount')}</label><input id="fAmt" inputmode="decimal" value="${bal>0?bal:''}">
+    <label>${t('note')}</label><input id="fNote" placeholder="Cash / UPI / Cheque">
+    <div class="btns"><button class="btn ghost" onclick="openCustomer('${id}')">${t('cancel')}</button><button class="btn" onclick="savePayment('${id}')">${t('save')}</button></div>`);
+  setTimeout(() => { const e = $('fAmt'); if(e){ e.focus(); e.select(); } }, 50);
+}
+function savePayment(id){
+  const amt = r2(num($('fAmt').value)); if(amt <= 0){ $('fAmt').focus(); return; }
+  D.txns.push({ id:uid(), type:'payment', cid:id, date:new Date().toISOString(), items:[], total:0, paid:amt, note:$('fNote').value.trim() });
+  save(); toast(t('save2')); render(); openCustomer(id);
+}
+
+/* ================= Stock ================= */
+let sQ = '', sFilter = 'all';
+function renderStock(){
+  $('view').innerHTML = `<input class="search" placeholder="${t('search')}" value="${esc(sQ)}" oninput="sQ=this.value;renderStockList()">
+    <div class="seg">${['all','low'].map(f => `<button class="${sFilter===f?'on':''}" onclick="sFilter='${f}';renderStock()">${t(f==='all'?'all':'lowStock')}</button>`).join('')}</div>
+    <div class="card list" id="sList"></div>
+    <button class="btn fab" onclick="editProduct('')">+ ${t('addProduct')}</button>`;
+  renderStockList();
+}
+function renderStockList(){
+  let list = D.products.slice().sort((a,b) => a.name.localeCompare(b.name));
+  if(sQ) list = list.filter(p => p.name.toLowerCase().includes(sQ.toLowerCase()));
+  if(sFilter === 'low') list = list.filter(p => p.stock <= (p.lowAt||0));
+  $('sList').innerHTML = list.length ? list.map(p => {
+    const low = p.stock <= (p.lowAt||0), exp = p.expiry && (new Date(p.expiry) - Date.now()) < 30*86400000;
+    return `<div class="item">
+      <div class="grow" onclick="editProduct('${p.id}')"><div class="name">${esc(p.name)}</div>
+        <div class="muted">${money(p.sell)} / ${unitName(p.unit)}${exp?` · <span class="amber">⏳ ${fmtDate(p.expiry)}</span>`:''}</div></div>
+      <div style="text-align:end"><div class="num ${p.stock<=0?'red':low?'amber':''}">${qtyFmt(p.stock)}</div><div class="muted">${unitName(p.unit)}</div></div>
+      <button class="btn sec sm" onclick="addStock('${p.id}')">${t('addStock')}</button>
+    </div>`; }).join('') : `<div class="empty">${t('noData')}</div>`;
+}
+function editProduct(id){
+  const p = prod(id) || { name:'', unit:'kg', buy:'', sell:'', stock:'', lowAt:'', expiry:'' };
+  modal(`<h3>${id ? t('edit') : t('addProduct')}</h3>
+    <label>${t('name')}</label><input id="pName" value="${esc(p.name)}" placeholder="Basmati Rice / Toor Dal / Surf Excel 1kg">
+    <label>${t('unit')}</label><select id="pUnit">${UNITS.map(u => `<option value="${u}" ${p.unit===u?'selected':''}>${unitName(u)}</option>`).join('')}</select>
+    <div class="grid"><div><label>${t('buyPrice')}</label><input id="pBuy" inputmode="decimal" value="${esc(p.buy)}"></div>
+    <div><label>${t('sellPrice')}</label><input id="pSell" inputmode="decimal" value="${esc(p.sell)}"></div>
+    <div><label>${t('inStock')}</label><input id="pStock" inputmode="decimal" value="${esc(p.stock)}"></div>
+    <div><label>${t('lowAt')}</label><input id="pLow" inputmode="decimal" value="${esc(p.lowAt)}"></div></div>
+    <label>${t('expiry')}</label><input id="pExp" type="date" value="${esc(p.expiry)}">
+    <div class="btns"><button class="btn ghost" onclick="closeModal()">${t('cancel')}</button><button class="btn" onclick="saveProduct('${id}')">${t('save')}</button></div>
+    ${id ? `<div class="btns"><button class="btn danger" onclick="deleteProduct('${id}')">${t('delete')}</button></div>` : ''}`);
+}
+function saveProduct(id){
+  const name = $('pName').value.trim(); if(!name){ $('pName').focus(); return; }
+  let p = prod(id); if(!p){ p = { id:uid() }; D.products.push(p); }
+  const sell = num($('pSell').value);
+  if(p.sell !== sell) p.rateAt = new Date().toISOString();
+  Object.assign(p, { name, unit:$('pUnit').value, buy:num($('pBuy').value), sell, stock:num($('pStock').value), lowAt:num($('pLow').value), expiry:$('pExp').value });
+  save(); closeModal(); toast(t('save2')); render();
+}
+function deleteProduct(id){ if(!confirm(t('confirmDelete'))) return; D.products = D.products.filter(p => p.id !== id); save(); closeModal(); render(); }
+function addStock(id){
+  const p = prod(id);
+  modal(`<h3>${t('addStock')} · ${esc(p.name)}</h3><div class="muted">${t('inStock')}: ${qtyFmt(p.stock)} ${unitName(p.unit)}</div>
+    <label>${t('qtyAdd')} (${unitName(p.unit)})</label><input id="aQty" inputmode="decimal">
+    <label>${t('buyPrice')}</label><input id="aBuy" inputmode="decimal" value="${esc(p.buy)}">
+    <label>${t('expiry')}</label><input id="aExp" type="date" value="${esc(p.expiry)}">
+    <div class="btns"><button class="btn ghost" onclick="closeModal()">${t('cancel')}</button><button class="btn" onclick="saveAddStock('${id}')">${t('save')}</button></div>`);
+  setTimeout(() => $('aQty')?.focus(), 50);
+}
+function saveAddStock(id){
+  const p = prod(id), q = num($('aQty').value); if(!q){ $('aQty').focus(); return; }
+  p.stock = r2(p.stock + q); p.buy = num($('aBuy').value) || p.buy; p.expiry = $('aExp').value;
+  save(); closeModal(); toast(t('stockAdded')); render();
+}
+
+/* ================= Rates ================= */
+function renderRates(){
+  const list = D.products.slice().sort((a,b) => a.name.localeCompare(b.name));
+  $('view').innerHTML = `<h2>${t('rateList')}</h2><p class="muted">${t('ratesNote')}</p>
+    <div class="card list">${list.length ? list.map(p => `<div class="item">
+      <div class="grow"><div class="name">${esc(p.name)}</div><div class="muted">/ ${unitName(p.unit)}${p.rateAt?' · '+t('updated')+' '+fmtDate(p.rateAt):''}${p.buy?' · '+t('buyPrice')+' '+money(p.buy):''}</div></div>
+      <input class="rate-in" inputmode="decimal" value="${p.sell||''}" onchange="setRate('${p.id}',this.value)">
+    </div>`).join('') : `<div class="empty">${t('noData')}</div>`}</div>
+    ${list.length ? `<button class="btn wa full" onclick="shareRates()">${t('shareRates')}</button>` : ''}`;
+}
+function setRate(id, v){ const p = prod(id); p.sell = num(v); p.rateAt = new Date().toISOString(); save(); toast(t('save2')); }
+function shareRates(){
+  let s = `*${shopName()}*\n${t('rateList')} · ${fmtDate(Date.now())}\n------------------\n`;
+  for(const p of D.products.slice().sort((a,b) => a.name.localeCompare(b.name))) s += `${p.name}: ${money(p.sell)} / ${unitName(p.unit)}${p.stock<=0?' ('+t('outOf')+')':''}\n`;
+  if(D.settings.phone) s += `------------------\n📞 ${D.settings.phone}`;
+  openWA('', s);
+}
+
+/* ================= Settings & language ================= */
+function openLang(first){
+  modal(`<h3>${first ? '🙏 Welcome · स्वागत · خوش آمدید' : t('language')}</h3>${first?'<div class="muted">Choose your language / भाषा चुनें / زبان چُنیں</div>':''}
+    <div class="langs">${Object.entries(LANGS).map(([k,v]) => `<button class="${D.settings.lang===k?'on':''}" onclick="setLang('${k}')">${v}</button>`).join('')}</div>`);
+}
+function setLang(k){ D.settings.lang = k; save(); closeModal(); render(); if(!D.settings.shop) openSettings(); }
+function openSettings(){
+  const s = D.settings;
+  modal(`<h3>⚙︎ ${t('settings')}</h3>
+    <label>${t('language')}</label><select onchange="D.settings.lang=this.value;save();render();openSettings()">${Object.entries(LANGS).map(([k,v]) => `<option value="${k}" ${s.lang===k?'selected':''}>${v}</option>`).join('')}</select>
+    <label>${t('shopName')}</label><input id="sShop" value="${esc(s.shop)}">
+    <label>${t('ownerPhone')}</label><input id="sPhone" inputmode="tel" value="${esc(s.phone)}">
+    <div class="grid"><div><label>${t('currency')}</label><input id="sCur" value="${esc(s.cur)}"></div>
+    <div><label>${t('country')}</label><input id="sCC" inputmode="numeric" value="${esc(s.cc)}"></div></div>
+    <div class="btns"><button class="btn full" onclick="saveSettings()">${t('save')}</button></div>
+    <h2>💾 ${t('backup')}</h2><p class="muted">${t('backupHint')}</p>
+    <div class="btns"><button class="btn sec" onclick="downloadBackup()">⬇ ${t('backup')}</button><button class="btn sec" onclick="$('restoreFile').click()">⬆ ${t('restore')}</button></div>
+    <input type="file" id="restoreFile" accept="application/json,.json" style="display:none" onchange="restoreBackup(this.files[0])">
+    <p class="muted">${t('installHint')}</p>
+    <div class="btns"><button class="btn danger" onclick="clearAll()">${t('clearAll')}</button></div>`);
+}
+function saveSettings(){
+  Object.assign(D.settings, { shop:$('sShop').value.trim(), phone:$('sPhone').value.trim(), cur:$('sCur').value.trim() || '₹', cc:$('sCC').value.replace(/\D/g,'') || '91' });
+  save(); closeModal(); toast(t('save2')); render();
+}
+function downloadBackup(){
+  const blob = new Blob([JSON.stringify(D, null, 1)], { type:'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'dukaan-backup-' + new Date().toISOString().slice(0,10) + '.json'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function restoreBackup(file){
+  if(!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try{ const d = JSON.parse(r.result); if(!Array.isArray(d.products) || !Array.isArray(d.customers) || !Array.isArray(d.txns)) throw 0;
+      D = Object.assign(blank(), d, { settings:Object.assign(blank().settings, d.settings||{}) }); save(); closeModal(); toast(t('restored')); render();
+    }catch(e){ toast(t('invalidFile')); }
+  };
+  r.readAsText(file);
+}
+function clearAll(){ if(!confirm(t('confirmClear'))) return; const lang = D.settings.lang; D = blank(); D.settings.lang = lang; save(); closeModal(); draft = null; render(); }
+
+/* ================= Demo data ================= */
+function loadDemo(){
+  const P = (name, unit, buy, sell, stock, lowAt, expiry) => ({ id:uid(), name, unit, buy, sell, stock, lowAt, expiry:expiry||'' });
+  const soon = new Date(Date.now() + 20*86400000).toISOString().slice(0,10);
+  D.products = [
+    P('Basmati Rice (25kg)','bag',1850,2050,24,5), P('Sona Masoori Rice','kg',48,54,300,50), P('Toor Dal','kg',128,140,180,40),
+    P('Moong Dal','kg',105,116,90,30), P('Chana Dal','kg',78,86,25,30), P('Sugar (50kg)','bag',2050,2175,18,5),
+    P('Wheat Atta (10kg)','bag',360,395,40,10), P('Sunflower Oil 1L Pouch','carton',1420,1520,12,4,soon),
+    P('Mustard Oil 1L','carton',1680,1790,3,4,soon), P('Detergent Powder 1kg','carton',1050,1140,15,5),
+    P('Bath Soap (pack of 4)','dozen',540,600,20,6), P('Tea 250g','carton',2350,2520,6,3), P('Salt 1kg','packet',18,22,200,50)
+  ];
+  const C = (name, phone, addr) => ({ id:uid(), name, phone, addr, created:new Date(Date.now()-40*86400000).toISOString() });
+  D.customers = [ C('Sharma Kirana Store','9876500001','Main Bazaar'), C('Ali General Store','9876500002','Station Road'), C('Gupta Provision','9876500003','Nehru Nagar'), C('Sai Traders','9876500004','Old Market') ];
+  D.txns = [];
+  const sale = (ci, daysAgo, picks, paid) => {
+    const items = picks.map(([pi,q]) => { const p = D.products[pi]; return { pid:p.id, name:p.name, unit:p.unit, qty:q, rate:p.sell, cost:p.buy }; });
+    const total = r2(items.reduce((s,l) => s + l.qty*l.rate, 0));
+    D.txns.push({ id:uid(), type:'sale', cid:ci===null?'':D.customers[ci].id, date:new Date(Date.now()-daysAgo*86400000).toISOString(), items, total, paid:paid===true?total:paid, note:'' });
+  };
+  const pay = (ci, daysAgo, amt) => D.txns.push({ id:uid(), type:'payment', cid:D.customers[ci].id, date:new Date(Date.now()-daysAgo*86400000).toISOString(), items:[], total:0, paid:amt, note:'Cash' });
+  sale(0, 18, [[0,2],[2,20],[5,1]], 3000); pay(0, 9, 2000); sale(0, 2, [[7,2],[9,1]], 0);
+  sale(1, 25, [[1,50],[3,15],[10,2]], 1000); sale(1, 6, [[6,5],[12,20]], 0);
+  sale(2, 4, [[0,1],[11,1]], true); sale(2, 0, [[2,10],[4,10]], 1000);
+  sale(3, 12, [[5,2],[8,1]], 2000); pay(3, 1, 3000);
+  sale(null, 0, [[12,5],[1,10]], true);
+  save(); render(); toast('✔');
+}
+
+/* ================= Boot ================= */
+render();
+if(!D.settings.lang) openLang(true);
+if('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
