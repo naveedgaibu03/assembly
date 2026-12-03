@@ -23,6 +23,9 @@
         <span><b>Noor</b><small>Quran Companion</small></span>
       </a>
       <div class="topbar-actions">
+        <button class="icon-btn" id="maqamBtn" aria-label="Maqam detector" title="Maqam detector">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
+        </button>
         <button class="icon-btn" id="themeBtn" aria-label="Switch theme" title="Light / dark">
           <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
@@ -52,7 +55,9 @@
         <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
       <div class="recite-info">
-        <div class="recite-status" id="reciteStatus">Listening… begin reciting</div>
+        <div class="recite-status"><span id="reciteStatus">Listening… begin reciting</span>
+          <button class="maqam-chip" id="maqamChip" hidden title="Maqam you are reciting in – tap for details"><i>🎵</i><b>Maqam…</b></button>
+        </div>
         <div class="heard" id="heard" dir="rtl" lang="ar"></div>
       </div>
       <div class="recite-stats">
@@ -100,6 +105,11 @@
     <div class="modal" id="modal" hidden>
       <div class="modal-card" role="dialog" aria-modal="true" id="modalCard"></div>
     </div>
+
+    <!-- Maqam of the reciter while listening -->
+    <button class="maqam-pill" id="maqamPill" hidden title="Maqam of this recitation – tap for details">
+      <span class="eq"><i></i><i></i><i></i></span><span id="maqamPillText">Detecting maqam…</span>
+    </button>
 
     <div class="toasts" id="toasts"></div>
     <audio id="audio" preload="none"></audio>

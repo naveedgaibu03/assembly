@@ -1,6 +1,9 @@
 import { splitWords } from './recitation/arabic.js';
 import { RecitationSession, STATUS } from './recitation/session.js';
 import { SpeechTracker } from './recitation/speech.js';
+import { MaqamListener } from './maqam/live.js';
+import { confidenceLabel } from './maqam/analyzer.js';
+import { liveHtml, shortLabel, pitchX } from './maqam/ui.js';
 
 // ---------------------------------------------------------------- helpers
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -42,7 +45,8 @@ const icons = {
 };
 
 // ---------------------------------------------------------------- state
-const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy' };
+const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy', maqam: true };
+const RECITER_NAMES = { 'ar.alafasy': 'Mishary Alafasy', 'ar.husary': 'Mahmoud Khalil Al-Husary', 'ar.minshawi': 'Muhammad Al-Minshawi', 'ar.abdurrahmaansudais': 'Abdur-Rahman As-Sudais' };
 const state = {
   settings: { ...defaults, ...store.get('settings', {}) },
   surahs: [],
@@ -60,6 +64,7 @@ const state = {
   ai: false,
   drawer: null,       // {surah, ayah, tab, lang}
   playing: null,      // {surah, ayah, continuous}
+  maqam: { recite: null, audio: null, audioKey: null, solo: null, panel: null },
 };
 const surahCache = new Map();
 
@@ -132,13 +137,14 @@ function renderHome() {
       <div class="card feature"><div class="ico">🚩</div><h3>Catches mistakes</h3><p>Wrong words in red, skipped words outlined, and a review at the end so you can practise them again.</p></div>
       <div class="card feature"><div class="ico">💡</div><h3>Helps when you forget</h3><p>Pause for a few seconds and the next word appears. Hifz mode hides the text until you recite it.</p></div>
       <div class="card feature"><div class="ico">🗒️</div><h3>Colourful notes</h3><p>What the ayah says, key words, its lesson, and what Allah asks of us, grounded in Tafsir Ibn Kathir.</p></div>
+      <button class="card feature feature--btn" data-mq-open="solo"><div class="ico">🎵</div><h3>Detects the maqam</h3><p>Hears which maqam you or the reciter are in: Bayati, Hijaz, Saba, Rast and more. Tap to try it.</p></button>
     </div>
 
     <h2 class="section-title">Your recitation ${history.length ? `· ${history.length} sessions · ${totalWords} words · ${avg}% average` : ''}</h2>
     <div class="card history">
       ${history.length ? history.slice(0, 8).map((h) => `
         <div class="history-row">
-          <div><b>${esc(h.surahName)}</b> <small>· ayah ${h.fromAyah}${h.toAyah !== h.fromAyah ? `–${h.toAyah}` : ''}</small><br><small>${new Date(h.at).toLocaleString()}</small></div>
+          <div><b>${esc(h.surahName)}</b> <small>· ayah ${h.fromAyah}${h.toAyah !== h.fromAyah ? `–${h.toAyah}` : ''}</small><br><small>${new Date(h.at).toLocaleString()}${h.maqam ? ` · 🎵 ${esc(h.maqam.name)}` : ''}</small></div>
           <small>${h.total} words${h.mistakes + h.skipped ? ` · ${h.mistakes + h.skipped} to review` : ''}</small>
           <span class="pill">${h.accuracy}%</span>
         </div>`).join('') : '<div class="empty">Your recitation sessions will appear here.</div>'}
@@ -282,6 +288,7 @@ function startRecitation(fromAyah = 1) {
   setCurrent(session.pos);
   tracker.start();
   state.stuckTimer = setInterval(checkStuck, 400);
+  startMaqamRecite();
 }
 
 function afterUpdate(ops) {
@@ -397,11 +404,12 @@ function finishRecitation(showSummary = true) {
   s.flush();
   for (let i = s.startIndex; i < s.pos; i++) paintWord(i, s);
   const sum = s.summary();
+  sum.maqam = stopMaqamRecite();
   if (!sum.total) return;
   const fromAyah = s.words[s.startIndex].ayah;
   const toAyah = s.words[Math.max(s.pos - 1, s.startIndex)].ayah;
   const history = store.get('history', []);
-  history.unshift({ at: Date.now(), surah: state.surah.number, surahName: state.surah.transliteration, fromAyah, toAyah, ...pick(sum, 'total', 'correct', 'mistakes', 'skipped', 'hinted', 'accuracy') });
+  history.unshift({ at: Date.now(), surah: state.surah.number, surahName: state.surah.transliteration, fromAyah, toAyah, ...pick(sum, 'total', 'correct', 'mistakes', 'skipped', 'hinted', 'accuracy', 'maqam') });
   store.set('history', history.slice(0, 100));
   if (showSummary) showSummaryModal(sum, fromAyah, toAyah);
 }
@@ -424,6 +432,10 @@ function showSummaryModal(sum, fromAyah, toAyah) {
         ${sum.close ? `<div><b style="color:var(--close)">${sum.close}</b>to check</div>` : ''}
       </div>
     </div>
+    ${sum.maqam ? `
+      <button class="maqam-summary" data-mq-open="last">
+        <span>🎵</span><span>You recited in <b>maqam ${esc(sum.maqam.name)}</b> <span lang="ar">(${esc(sum.maqam.arabic)})</span> on ${esc(sum.maqam.tonicName)}<small>${esc(sum.maqam.confidence)} · tap for details</small></span>
+      </button>` : ''}
     ${sum.issues.length ? `
       <h3 style="margin:0 0 4px;font-size:15px">Words to review</h3>
       <div class="issue-list">
@@ -443,7 +455,8 @@ function showSummaryModal(sum, fromAyah, toAyah) {
 // ---------------------------------------------------------------- audio
 const audio = () => $('#audio');
 function audioUrl(global) {
-  return `https://cdn.islamic.network/quran/audio/128/${state.settings.reciter}/${global}.mp3`;
+  // Served through our own server so the maqam detector may analyse it.
+  return `/api/audio/${state.settings.reciter}/${global}.mp3`;
 }
 function playAyah(ayah, continuous = false) {
   const v = state.surah?.verses[ayah - 1];
@@ -453,6 +466,7 @@ function playAyah(ayah, continuous = false) {
   $$('.ayah.is-playing').forEach((el) => el.classList.remove('is-playing'));
   state.playing = { surah: state.surah.number, ayah, continuous };
   a.src = audioUrl(v.global);
+  startMaqamAudio();
   a.play().catch(() => toast('Could not play audio. Check your internet connection.', 'error'));
   const el = $(`#a-${ayah}`);
   el?.classList.add('is-playing');
@@ -463,6 +477,7 @@ function stopAudio() {
   const a = audio();
   a.pause();
   state.playing = null;
+  stopMaqamAudio();
   $$('.ayah.is-playing').forEach((el) => el.classList.remove('is-playing'));
   syncPlayButtons();
 }
@@ -641,12 +656,181 @@ function notesHtml(r, v, surahName) {
   </div>`;
 }
 
+// ---------------------------------------------------------------- maqam
+// Three listeners can feed the detector: your voice while reciting (alongside
+// the speech recogniser), the reciter's audio while listening, and the
+// stand-alone detector in the maqam panel.
+const maqamOn = () => state.settings.maqam !== false && MaqamListener.supported;
+
+function startMaqamRecite() {
+  const chip = $('#maqamChip');
+  chip.hidden = !maqamOn() || !MaqamListener.micSupported;
+  if (chip.hidden) return;
+  stopMaqamSolo();
+  const l = new MaqamListener();
+  state.maqam.recite = l;
+  paintMaqamChip(null);
+  l.addEventListener('update', (e) => { paintMaqamChip(e.detail); onMaqamUpdate('recite', e.detail); });
+  l.addEventListener('pitch', (e) => onMaqamPitch('recite', e.detail));
+  l.useMic().catch(() => { chip.hidden = true; state.maqam.recite = null; });
+}
+
+function stopMaqamRecite() {
+  const l = state.maqam.recite;
+  $('#maqamChip').hidden = true;
+  if (!l) return null;
+  l.stop();
+  state.maqam.recite = null;
+  const res = l.result();
+  state.maqam.last = { source: 'recite', result: res };
+  return maqamBrief(res);
+}
+
+function maqamBrief(res) {
+  if (!res?.ready) return null;
+  const t = res.ranked[0];
+  return { id: t.id, name: t.name, arabic: t.arabic, tonicName: t.tonicName, confidence: confidenceLabel(res.confidence) };
+}
+
+function paintMaqamChip(res) {
+  const chip = $('#maqamChip');
+  chip.querySelector('b').textContent = shortLabel(res);
+  chip.classList.toggle('is-ready', !!res?.ready);
+}
+
+function startMaqamAudio() {
+  if (!maqamOn()) return;
+  const key = `${state.surah?.number}|${state.settings.reciter}`;
+  const cur = state.maqam.audio;
+  if (cur?.active && state.maqam.audioKey === key) return; // still running (next ayah)
+  cur?.stop();
+  try {
+    // Same surah and reciter: keep what was already heard.
+    const l = new MaqamListener(state.maqam.audioKey === key && cur ? { analyzer: cur.analyzer } : {});
+    l.useElement(audio());
+    state.maqam.audio = l;
+    state.maqam.audioKey = key;
+    l.addEventListener('update', (e) => { paintMaqamPill(e.detail); onMaqamUpdate('audio', e.detail); });
+    l.addEventListener('pitch', (e) => onMaqamPitch('audio', e.detail));
+    paintMaqamPill(l.result());
+    $('#maqamPill').hidden = false;
+  } catch (err) {
+    console.warn('Maqam detection unavailable for audio:', err);
+  }
+}
+
+function stopMaqamAudio() {
+  const l = state.maqam.audio;
+  $('#maqamPill').hidden = true;
+  if (!l?.active) return;
+  l.stop();
+  state.maqam.last = { source: 'audio', result: l.result() };
+}
+
+function paintMaqamPill(res) {
+  const who = RECITER_NAMES[state.settings.reciter] || 'Reciter';
+  $('#maqamPillText').textContent = res?.ready ? `${who} · ${shortLabel(res)}` : `${who} · detecting maqam…`;
+  $('#maqamPill').classList.toggle('is-ready', !!res?.ready);
+}
+
+function startMaqamSolo() {
+  if (!MaqamListener.micSupported) return toast('This browser cannot use the microphone.', 'error');
+  stopMaqamSolo();
+  const l = new MaqamListener();
+  state.maqam.solo = l;
+  state.maqam.panel = 'solo';
+  l.addEventListener('update', (e) => onMaqamUpdate('solo', e.detail));
+  l.addEventListener('pitch', (e) => onMaqamPitch('solo', e.detail));
+  renderMaqamPanel();
+  l.useMic().then(() => renderMaqamPanel()).catch(() => {
+    state.maqam.solo = null;
+    toast('Microphone access was blocked. Allow it in the address bar and try again.', 'error');
+    renderMaqamPanel();
+  });
+}
+
+function stopMaqamSolo() {
+  const l = state.maqam.solo;
+  if (!l) return;
+  l.stop();
+  state.maqam.solo = null;
+  state.maqam.last = { source: 'solo', result: l.result() };
+}
+
+// Which listener the panel shows: the one asked for, else whatever is running.
+function panelListener(source) {
+  if (source === 'last') return null;
+  if (source && state.maqam[source]) return state.maqam[source];
+  return state.maqam.recite || (state.maqam.audio?.active ? state.maqam.audio : null) || state.maqam.solo;
+}
+
+function openMaqamPanel(source) {
+  if (!MaqamListener.supported) return toast('This browser does not support audio analysis.', 'error');
+  let panel = source;
+  if (!source || source === 'solo') {
+    panel = state.maqam.recite ? 'recite' : state.maqam.audio?.active ? 'audio' : 'solo';
+  }
+  showModal('<div class="mq" id="mqPanel"></div>');
+  state.maqam.panel = panel;
+  renderMaqamPanel();
+}
+
+function renderMaqamPanel() {
+  const panel = state.maqam.panel;
+  const el = $('#mqPanel');
+  if (!panel || !el) return;
+  const l = panelListener(panel);
+  const last = state.maqam.last;
+  const res = l ? l.result() : panel === 'last' || (panel === 'solo' && last?.source === 'solo') ? last?.result : null;
+  const sourceText = {
+    recite: 'Listening to your recitation',
+    audio: `Listening to ${esc(RECITER_NAMES[state.settings.reciter] || 'the reciter')}`,
+    solo: state.maqam.solo ? 'Listening to your voice through the microphone' : 'Recite or play a recitation near your microphone, and Noor will tell you its maqam.',
+    last: 'From your last recitation',
+  }[panel];
+  const listening = !!l?.active;
+  el.innerHTML = `
+    <div class="drawer-kicker">Maqam detector</div>
+    <h2>${listening ? 'Which maqam is this?' : 'Find the maqam'}</h2>
+    <p class="sub">${listening ? '<span class="live-dot"></span>' : ''}${sourceText}</p>
+    <div id="mqLive">${res || listening ? liveHtml(res, { listening }) : ''}</div>
+    <p class="mq-note">Worked out from the pitch of the voice: the notes used, the distances between them (including quarter tones), and the note each phrase comes to rest on. Reciters often move between maqamat within a surah; this shows the main maqam of roughly the last minute. Works best with one voice and little background noise.</p>
+    <div class="modal-actions">
+      ${panel === 'solo' || panel === 'last' ? (state.maqam.solo
+        ? '<button class="btn" data-mq="stop">Stop listening</button>'
+        : `<button class="btn btn--primary" data-mq="start">${icons.mic} ${res ? 'Listen again' : 'Start listening'}</button>`) : ''}
+      <button class="btn ${panel === 'solo' && !state.maqam.solo ? '' : 'btn--primary'}" data-close>Done</button>
+    </div>`;
+}
+
+function onMaqamUpdate(source, res) {
+  if (state.maqam.panel !== source || $('#modal').hidden) return;
+  const live = $('#mqLive');
+  if (live) live.innerHTML = liveHtml(res, { listening: true });
+}
+
+// Moves the 'now' dot along the pitch chart.
+function onMaqamPitch(source, p) {
+  if (state.maqam.panel !== source) return;
+  const dot = $('#mqDot');
+  if (!dot) return;
+  dot.setAttribute('cx', p ? pitchX(p.cents, Number(dot.dataset.tonic)).toFixed(1) : -20);
+}
+
 // ---------------------------------------------------------------- modal
 function showModal(html) {
+  if (state.maqam.panel === 'solo') stopMaqamSolo();
+  state.maqam.panel = null;
   $('#modalCard').innerHTML = html;
   $('#modal').hidden = false;
 }
-function closeModal() { $('#modal').hidden = true; }
+function closeModal() {
+  $('#modal').hidden = true;
+  if (state.maqam.panel) {
+    if (state.maqam.panel === 'solo') stopMaqamSolo();
+    state.maqam.panel = null;
+  }
+}
 
 function showSettings() {
   const s = state.settings;
@@ -666,6 +850,8 @@ function showSettings() {
       <input id="setFs" type="range" min="24" max="52" step="2" value="${s.fontSize}" data-set="fontSize"></div>
     <div class="field"><label for="setRc">Reciter for listening</label>
       <select id="setRc" data-set="reciter">${opt('ar.alafasy', 'Mishary Alafasy', s.reciter)}${opt('ar.husary', 'Mahmoud Khalil Al-Husary', s.reciter)}${opt('ar.minshawi', 'Muhammad Al-Minshawi', s.reciter)}${opt('ar.abdurrahmaansudais', 'Abdur-Rahman As-Sudais', s.reciter)}</select></div>
+    <div class="field"><label for="setMq">Maqam detection<small>Shows the maqam while you recite or listen</small></label>
+      <select id="setMq" data-set="maqam">${opt('true', 'On', s.maqam)}${opt('false', 'Off', s.maqam)}</select></div>
     <div class="field"><label for="setTh">Theme</label>
       <select id="setTh" data-set="theme">${opt('auto', 'Match device', s.theme)}${opt('light', 'Light', s.theme)}${opt('dark', 'Dark', s.theme)}</select></div>
     <div class="modal-actions"><button class="btn btn--primary" data-close>Done</button></div>`);
@@ -708,8 +894,13 @@ function bindEvents() {
     saveSettings();
   });
   $('#settingsBtn').addEventListener('click', showSettings);
+  $('#maqamBtn').addEventListener('click', () => openMaqamPanel());
+  $('#maqamChip').addEventListener('click', () => openMaqamPanel('recite'));
+  $('#maqamPill').addEventListener('click', () => openMaqamPanel('audio'));
 
   $('#view').addEventListener('click', (e) => {
+    const mq = e.target.closest('[data-mq-open]');
+    if (mq) return openMaqamPanel(mq.dataset.mqOpen);
     const hero = e.target.closest('[data-hero]');
     if (hero) {
       if (hero.dataset.hero === 'recite') startRecitation(1);
@@ -769,6 +960,14 @@ function bindEvents() {
 
   $('#modal').addEventListener('click', (e) => {
     if (e.target === $('#modal') || e.target.closest('[data-close]')) return closeModal();
+    const mqOpen = e.target.closest('[data-mq-open]');
+    if (mqOpen) return openMaqamPanel(mqOpen.dataset.mqOpen);
+    const mqAct = e.target.closest('[data-mq]');
+    if (mqAct) {
+      if (mqAct.dataset.mq === 'start') startMaqamSolo();
+      else if (mqAct.dataset.mq === 'stop') { stopMaqamSolo(); renderMaqamPanel(); }
+      return;
+    }
     const again = e.target.closest('[data-again]');
     if (again) { closeModal(); const a = Number(again.dataset.again); $(`#a-${a}`)?.scrollIntoView({ block: 'center' }); startRecitation(a); return; }
     const go = e.target.closest('[data-goto]');
@@ -783,7 +982,7 @@ function bindEvents() {
     if (!key) return;
     let val = e.target.value;
     if (key === 'hintDelay' || key === 'fontSize') val = Number(val);
-    if (key === 'transliteration') val = val === 'true';
+    if (key === 'transliteration' || key === 'maqam') val = val === 'true';
     state.settings[key] = val;
     saveSettings();
     if ((key === 'translation' || key === 'transliteration') && state.surah && !state.session) {

@@ -602,3 +602,84 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- maqam detection ---------- */
+.recite-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.maqam-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 60%, transparent); background: transparent;
+  color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.maqam-chip i { font-style: normal; }
+.maqam-chip.is-ready { border-style: solid; background: var(--gold-soft); color: var(--gold); }
+.maqam-chip:hover { border-color: var(--gold); }
+
+.maqam-pill {
+  position: fixed; left: calc(var(--sidebar) + (100vw - var(--sidebar)) / 2); bottom: 22px; transform: translateX(-50%);
+  z-index: 29; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px 10px 14px;
+  border-radius: 999px; border: 1px solid var(--line); cursor: pointer; max-width: calc(100vw - 32px);
+  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(14px);
+  color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; box-shadow: var(--shadow-lg);
+  animation: rise .3s ease; white-space: nowrap;
+}
+.maqam-pill > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.maqam-pill.is-ready { color: var(--ink); border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; flex: none; }
+.eq i { width: 3px; border-radius: 2px; background: var(--gold); animation: eq 1s ease-in-out infinite; }
+.eq i:nth-child(2) { animation-delay: -.35s; }
+.eq i:nth-child(3) { animation-delay: -.7s; }
+@keyframes eq { 0%, 100% { height: 4px; } 50% { height: 16px; } }
+
+.feature--btn { text-align: left; font: inherit; color: inherit; cursor: pointer; border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.feature--btn:hover { transform: translateY(-2px); }
+
+.maqam-summary {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 16px; padding: 12px 14px;
+  border-radius: 14px; border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--line)); background: var(--gold-soft);
+  color: var(--ink); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer;
+}
+.maqam-summary > span:first-child { font-size: 22px; }
+.maqam-summary small { display: block; color: var(--muted); font-size: 12.5px; }
+.maqam-summary [lang="ar"] { font-family: var(--arabic); }
+
+.live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--bad); vertical-align: 1px; animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.mq h2 { margin: 2px 0 2px; }
+.mq-wait { display: flex; align-items: center; gap: 18px; margin: 14px 0 6px; padding: 16px; border-radius: 16px; background: var(--surface-2); }
+.mq-wait p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.mq-ring { width: 74px; height: 74px; flex: none; }
+.mq-ring span { width: 56px; height: 56px; font-size: 24px; }
+.mq-hero {
+  position: relative; margin: 14px 0 4px; padding: 18px 18px 16px; border-radius: 18px; text-align: center;
+  background: radial-gradient(circle at 50% -30%, color-mix(in srgb, var(--gold) 28%, transparent), transparent 65%), var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--line));
+}
+.mq-ar { font-family: var(--arabic); font-size: 40px; line-height: 1.5; color: var(--gold); }
+.mq-name { font-size: 20px; font-weight: 700; }
+.mq-name span { font-size: 14px; font-weight: 500; color: var(--muted); }
+.mq-conf { position: absolute; top: 12px; right: 12px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.mq-conf--confident { background: var(--ok-bg); color: var(--ok); }
+.mq-conf--fairly-sure { background: var(--close-bg); color: var(--close); }
+.mq-conf--unsure { background: var(--surface); color: var(--muted); border: 1px solid var(--line); }
+.mq-feel { margin: 8px auto 10px; max-width: 420px; color: var(--muted); font-size: 14px; }
+.mq-steps { display: inline-flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.mq-steps span { min-width: 28px; padding: 2px 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.mq-h { margin: 16px 0 4px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.mq-chart { width: 100%; height: auto; display: block; overflow: visible; stroke-linecap: butt; }
+.mq-chart text { stroke: none; font-family: inherit; }
+.mq-area { fill: color-mix(in srgb, var(--brand) 22%, transparent); stroke: var(--brand); stroke-width: 1.6; }
+.mq-deg { stroke: var(--gold); stroke-width: 1.2; stroke-dasharray: 3 4; }
+.mq-deg--tonic { stroke-width: 2.2; stroke-dasharray: none; }
+.mq-deg-label { fill: var(--gold); font-size: 12px; font-weight: 700; text-anchor: middle; }
+.mq-step { fill: var(--muted); font-size: 12px; text-anchor: middle; }
+.mq-dot { fill: var(--bad); stroke: var(--surface); stroke-width: 2; transition: cx .08s linear; }
+.mq-bars { display: grid; gap: 6px; }
+.mq-bar { display: grid; grid-template-columns: 150px 1fr 42px; align-items: center; gap: 10px; font-size: 14px; }
+.mq-bar small { color: var(--muted); }
+.mq-bar i { display: block; height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--brand), var(--brand-2)); width: var(--w); }
+.mq-bar b { text-align: right; font-size: 13px; color: var(--muted); }
+.mq-note { margin: 16px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+@media (max-width: 900px) {
+  .maqam-pill { left: 50%; bottom: 16px; }
+  .mq-bar { grid-template-columns: 120px 1fr 38px; }
+}

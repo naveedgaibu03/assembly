@@ -1,6 +1,6 @@
 # Noor – AI Quran Companion
 
-Noor listens while you recite, follows you word by word, and shows straight away when a word is wrong, skipped or forgotten. For any ayah it builds colourful study notes from classical tafsir: what the ayah says, its key words, the lesson (sabaq), and what Allah asks of us.
+Noor listens while you recite, follows you word by word, and shows straight away when a word is wrong, skipped or forgotten. It also tells you which **maqam** you (or the reciter you are listening to) are reciting in. For any ayah it builds colourful study notes from classical tafsir: what the ayah says, its key words, the lesson (sabaq), and what Allah asks of us.
 
 ## Features
 
@@ -13,6 +13,14 @@ Noor listens while you recite, follows you word by word, and shows straight away
 - If you start from a different ayah than the one you picked, the tracker finds your place on its own.
 - The isti'adha and Bismillah before a surah are recognised and ignored.
 - At the end you get a score, a list of words to review (tap one to jump to it), and a "practise again" button. Past sessions are kept on the home screen.
+
+**Maqam detection** (🎵)
+- **While you recite:** a chip in the recite bar shows your maqam and its tonic, e.g. *Saba on E3*, and the end-of-session summary records it.
+- **While you listen:** a pill at the bottom shows the reciter's maqam, e.g. *Mishary Alafasy · Hijaz on C3*.
+- **On its own:** the 🎵 button at the top opens the detector. Recite, or play any recitation near the microphone. This works in every modern browser, including ones without speech recognition.
+- Covers the eight main maqamat: Bayati, Rast, Hijaz, Saba, Nahawand, Ajam, Kurd and Sikah. Tap a result to see the maqam in Arabic, its character, its steps (¾ ¾ 1 …), a chart of the notes you actually used against the maqam's scale with a live dot for the note you are singing now, and how strongly the other maqamat match.
+- A first estimate comes after about 8 seconds of voice, with a confidence label: *unsure*, *fairly sure* or *confident*. Older notes fade out over about a minute, so a change of maqam is picked up.
+- It can be switched off in Settings.
 
 **Study notes for any ayah** (✨ Notes)
 - Shown as a handwritten notebook page: ruled paper with spiral rings, coloured pens, sticky notes, hand-drawn bubbles around key words, and a highlighted reminder at the end.
@@ -55,6 +63,7 @@ Without an API key everything else still works: reading, audio, recitation track
 | `PORT` | `3000` | HTTP port |
 | `CACHE_DIR` | `./data/cache` | Where tafsir and notes are cached |
 | `TAFSIR_ID_IBN_KATHIR` | `169` | Quran.com tafsir resource id |
+| `AUDIO_BASE` | Islamic Network CDN | Where recitation audio is fetched from |
 
 ## How the tracking works
 
@@ -63,7 +72,31 @@ Without an API key everything else still works: reading, audio, recitation track
 3. A dynamic-programming alignment (`aligner.js`) places each heard word as a match, a wrong word, or an extra word (a repetition or noise). Mushaf words it passes over are skipped. Words not reached yet stay pending, so nothing is marked wrong just because you haven't said it.
 4. `session.js` keeps the state: it commits settled phrases, previews words still being recognised, holds an uncertain last word until the next phrase gives context, detects pauses for hints, and relocates you if you jump.
 
-### Measured accuracy
+## How maqam detection works
+
+The audio comes from the microphone, or from the reciter's audio element, through the Web Audio API. Reciter audio is relayed by the Noor server (`/api/audio/…`), so the browser treats it as same-origin and allows it to be analysed.
+
+1. **Pitch** (`maqam/pitch.js`): every 30 ms the YIN algorithm finds the fundamental frequency of the voice. Silence, consonants and noise are rejected.
+2. **Notes used** (`maqam/analyzer.js`): only steadily held notes count, not glides between notes. They go into a one-octave histogram with 5-cent resolution, fine enough to tell a three-quarter tone (Bayati, 150 cents) from a semitone (Kurd, 100 cents).
+3. **Qarar**: the note each phrase comes to rest on is remembered. Reciters return to the maqam's tonic at the end of most phrases, which is how maqamat that share the same notes are told apart (for example Rast on C and Sikah on E½♭).
+4. **Matching**: every likely tonic is tried against the scale of every maqam (`maqam/templates.js`). The tonic and the first jins weigh most. The best fit, weighted by the tonic evidence, wins. The confidence comes from how clearly it beats the next maqam.
+
+### Maqam accuracy (synthetic tests)
+
+`npm test` also generates synthetic recitation in all eight maqamat with random tonics (95–245 Hz) and realistic imperfections: notes off-pitch by ±12 cents on average, vibrato, glides, quick ornaments and pitch-detector outliers.
+
+| Listening time | Correct maqam |
+|---|---|
+| 8 s | about 70% |
+| 15 s | about 85% |
+| 30 s | about 94% |
+| 60 s | about 96% |
+
+When the result says *confident*, it was right about 96% of the time. When the maqam was right, the tonic was right 97–100% of the time. In a real browser (headless Chromium), synthesised audio played through the reciter player and through a fake microphone was detected correctly: Hijaz on C3 and Saba on E3.
+
+**Limits:** these are synthetic voices, and no real recitation could be tested here. Real recitation is harder. Reciters modulate between maqamat, ornament heavily, and the room, echo and microphone all affect the pitch. Treat the result as a helpful guide, not a teacher's judgement. The hardest cases are maqamat with the same notes and different tonics (Nahawand/Hijaz, Ajam/Kurd, Rast/Sikah) when phrases rarely end on the tonic. Less common maqamat (Huzam, Nawa Athar and others) are not covered yet and will show as the closest of the eight.
+
+### Measured accuracy (recitation tracking)
 
 `npm test` runs the tracker over the whole Quran (77,429 words), feeding it recogniser-style undiacritised text:
 
@@ -101,7 +134,13 @@ quran-app/
 ├── public/
 │   ├── index.html, css/, icon.svg
 │   └── js/
-│       ├── app.js             UI: reader, recite bar, hints, notes drawer, summary
+│       ├── app.js             UI: reader, recite bar, hints, notes drawer, maqam, summary
+│       ├── maqam/
+│       │   ├── templates.js   the eight maqamat (scales in cents, character)
+│       │   ├── pitch.js       YIN pitch detection
+│       │   ├── analyzer.js    note histogram, qarar, maqam matching
+│       │   ├── live.js        microphone / audio-element listener (Web Audio)
+│       │   └── ui.js          maqam panel and pitch chart
 │       └── recitation/
 │           ├── arabic.js      normalisation and similarity
 │           ├── aligner.js     word alignment
@@ -110,7 +149,7 @@ quran-app/
 └── test/                      unit and whole-Quran tests
 ```
 
-API: `GET /api/surahs`, `GET /api/surah/:n`, `GET /api/tafsir/:surah/:ayah`, `GET /api/notes/:surah/:ayah?lang=en|ur`, `GET /api/health`.
+API: `GET /api/audio/:reciter/:n.mp3` (audio relay), `GET /api/surahs`, `GET /api/surah/:n`, `GET /api/tafsir/:surah/:ayah`, `GET /api/notes/:surah/:ayah?lang=en|ur`, `GET /api/health`.
 
 ## Sources and credits
 

@@ -4,6 +4,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Readable } from 'node:stream';
 import { listSurahs, getSurah, getAyah } from './lib/quran.js';
 import { createTafsirStore, TAFSIRS } from './lib/tafsir.js';
 import { createNotesService } from './lib/notes.js';
@@ -16,6 +17,37 @@ const PORT = Number(process.env.PORT || 3000);
 const tafsirStore = createTafsirStore(CACHE);
 const notes = createNotesService({ cacheDir: CACHE, tafsirStore });
 const surahList = listSurahs();
+
+// Recitation audio is relayed through this server so the browser treats it as
+// same-origin and lets the maqam detector analyse it. Only these reciters and
+// ayah numbers 1–6236 are accepted, so the relay cannot be pointed elsewhere.
+const AUDIO_BASE = process.env.AUDIO_BASE || 'https://cdn.islamic.network/quran/audio/128';
+export const RECITERS = ['ar.alafasy', 'ar.husary', 'ar.minshawi', 'ar.abdurrahmaansudais'];
+
+async function proxyAudio(req, res, reciter, n) {
+  const num = Number(n);
+  if (!RECITERS.includes(reciter) || !Number.isInteger(num) || num < 1 || num > 6236) return send(res, 404, 'Not found');
+  const headers = {};
+  if (req.headers.range && /^bytes=\d*-\d*$/.test(req.headers.range)) headers.range = req.headers.range;
+  let upstream;
+  try {
+    upstream = await fetch(`${AUDIO_BASE}/${reciter}/${num}.mp3`, { headers, signal: AbortSignal.timeout(20000) });
+  } catch (err) {
+    return send(res, 502, `Audio could not be loaded (${err.message})`);
+  }
+  if (!upstream.ok || !upstream.body) return send(res, upstream.status === 404 ? 404 : 502, 'Audio could not be loaded');
+  const out = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=604800' };
+  for (const h of ['content-length', 'content-range']) {
+    const v = upstream.headers.get(h);
+    if (v) out[h] = v;
+  }
+  res.writeHead(upstream.status, out);
+  if (req.method === 'HEAD') { upstream.body.cancel().catch(() => {}); return res.end(); }
+  const body = Readable.fromWeb(upstream.body);
+  body.on('error', () => res.destroy());
+  res.on('close', () => body.destroy());
+  body.pipe(res);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -79,6 +111,8 @@ function httpError(status, message) {
 
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  const audioMatch = url.pathname.match(/^\/api\/audio\/([a-z.]+)\/(\d+)\.mp3$/);
+  if (audioMatch && (req.method === 'GET' || req.method === 'HEAD')) return proxyAudio(req, res, audioMatch[1], audioMatch[2]);
   if (url.pathname.startsWith('/api/')) {
     for (const [method, re, handler] of routes) {
       const m = url.pathname.match(re);
