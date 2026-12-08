@@ -1,10 +1,11 @@
-import { splitWords } from './recitation/arabic.js';
 import { RecitationSession, STATUS } from './recitation/session.js';
 import { SpeechTracker } from './recitation/speech.js';
 import { QuranAsrTracker } from './recitation/quran-asr.js';
 import { MaqamListener } from './maqam/live.js';
 import { confidenceLabel } from './maqam/analyzer.js';
 import { liveHtml, shortLabel, pitchX } from './maqam/ui.js';
+import { tajweedAyah, RULES, LEGEND } from './tajweed.js';
+import { recordSession, dueRanges, streak, surahProgress, weakWords, emptyMemory } from './hifz.js';
 
 // ---------------------------------------------------------------- helpers
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -46,7 +47,7 @@ const icons = {
 };
 
 // ---------------------------------------------------------------- state
-const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy', maqam: true, engine: 'auto', strictness: 'normal' };
+const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy', maqam: true, engine: 'auto', strictness: 'normal', tajweed: true, hifzHide: 'all' };
 // How close a recognised word must be to count as a near match (amber) rather
 // than a mistake. The Quran model hears much more exactly, so it is judged
 // more strictly.
@@ -132,6 +133,8 @@ function renderHome() {
       <span><b>Recite anything</b><small>Start from any ayah – Noor finds where you are and follows along</small></span>
     </button>
 
+    ${hifzPanelHtml()}
+
     <h2 class="section-title">Start with</h2>
     <div class="grid">
       ${picks.map((s) => `
@@ -161,6 +164,46 @@ function renderHome() {
         </div>`).join('') : '<div class="empty">Your recitation sessions will appear here.</div>'}
     </div>`;
   $('#main').scrollTop = 0;
+}
+
+function hifzPanelHtml() {
+  const mem = hifzMemory();
+  if (!Object.keys(mem.ayahs).length) {
+    return `
+      <h2 class="section-title">Hifz</h2>
+      <div class="card hifz-intro"><span class="ico">🧠</span><div><b>Test your memorisation</b>
+        <p>Open any surah and press <b>Test my hifz</b>. The text is hidden and each word appears only when you recite it. Noor remembers every slip, marks your weak words, and tells you which ayahs to revise each day.</p></div></div>`;
+  }
+  const due = dueRanges(mem);
+  const prog = surahProgress(mem);
+  const mastered = Object.values(prog).reduce((a, p) => a + p.mastered, 0);
+  const dueCount = due.reduce((a, r) => a + r.count, 0);
+  const name = (s) => esc(state.surahs[s - 1]?.transliteration || `Surah ${s}`);
+  return `
+    <h2 class="section-title">Hifz revision</h2>
+    <div class="hifz-stats">
+      <div class="card stat"><b>🔥 ${streak(mem)}</b><small>day streak</small></div>
+      <div class="card stat"><b>${mastered}</b><small>ayahs memorised</small></div>
+      <div class="card stat"><b>${dueCount}</b><small>due for revision</small></div>
+      <div class="card stat"><b>${Object.keys(mem.weak).length}</b><small>weak words</small></div>
+    </div>
+    <div class="card hifz-due">
+      ${due.length ? due.slice(0, 8).map((r) => `
+        <button class="due-row" data-revise="${r.surah}:${r.from}:${r.to}">
+          <span><b>${name(r.surah)}</b> <small>ayah ${r.from}${r.to !== r.from ? `–${r.to}` : ''}</small></span>
+          <small>${r.overdueDays >= 1 ? `${Math.floor(r.overdueDays)} day${r.overdueDays >= 2 ? 's' : ''} late` : 'due today'}</small>
+          <span class="pill">${icons.mic} Revise</span>
+        </button>`).join('') : '<div class="empty">Nothing due for revision. ما شاء الله, come back tomorrow.</div>'}
+    </div>
+    <div class="card mastery">
+      ${Object.entries(prog).sort((a, b) => a[0] - b[0]).map(([s, p]) => {
+        const total = state.surahs[s - 1]?.verses || 1;
+        return `<a class="mastery-row" href="#/surah/${s}">
+          <span>${name(Number(s))}</span>
+          <span class="bar"><i class="learn" style="width:${Math.round(((p.mastered + p.learning) / total) * 100)}%"></i><i style="width:${Math.round((p.mastered / total) * 100)}%"></i></span>
+          <small>${p.mastered}/${total} memorised</small></a>`;
+      }).join('')}
+    </div>`;
 }
 
 async function loadSurah(n) {
@@ -205,9 +248,9 @@ function buildSurahDom(surah) {
   const { translation, transliteration } = state.settings;
   const verseHtml = surah.verses.map((v) => {
     ayahStart[v.number] = words.length;
-    const spans = splitWords(v.text).map((w) => {
-      const i = words.push({ text: w, surah: surah.number, ayah: v.number }) - 1;
-      return `<span class="w" data-i="${i}">${esc(w)}</span>`;
+    const spans = tajweedAyah(v.text).map((w, k) => {
+      const i = words.push({ text: w.text, surah: surah.number, ayah: v.number }) - 1;
+      return `<span class="w${k === 0 ? ' w--first' : ''}" data-i="${i}" data-wk="${v.number}:${k}">${segHtml(w.segs)}</span>`;
     }).join(' ');
     return `
       <article class="ayah" id="a-${v.number}" data-ayah="${v.number}">
@@ -228,6 +271,7 @@ function buildSurahDom(surah) {
   }).join('');
 
   const showBismillah = surah.number !== 1 && surah.number !== 9;
+  const tajweedOn = state.settings.tajweed !== false;
   $('#view').innerHTML = `
     <section class="surah-hero">
       <div class="ar-name">${esc(surah.name)}</div>
@@ -235,18 +279,144 @@ function buildSurahDom(surah) {
       <div class="sub">${esc(surah.translation)} · ${surah.type === 'meccan' ? 'Makki' : 'Madani'} · ${surah.verses.length} ayahs</div>
       <div class="hero-actions">
         <button class="btn btn--primary" data-hero="recite">${icons.mic} Recite from the start</button>
+        <button class="btn" data-hero="hifz">🧠 Test my hifz</button>
         <button class="btn" data-hero="play">${icons.play} Listen to surah</button>
         <label class="reciter-pick" title="Reciter">🎙
           <select id="heroReciter" aria-label="Reciter">${state.reciters.map((r) => `<option value="${r.id}" ${r.id === state.settings.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
         </label>
       </div>
+      <div class="hero-tools">
+        <button class="tool-toggle ${tajweedOn ? 'is-on' : ''}" data-tajweed-toggle aria-pressed="${tajweedOn}">🎨 Tajweed colours</button>
+        <button class="tool-toggle" data-weak-toggle hidden title="Words you often get wrong">⚠ Weak spots <b></b></button>
+      </div>
+      <div class="tj-legend" ${tajweedOn ? '' : 'hidden'}>
+        ${LEGEND.map((k) => `<button class="tj-chip" data-tj-focus="${k}" title="${esc(RULES[k].how)}"><i class="tj-dot tj-dot--${k}"></i>${esc(RULES[k].name)}<small>${esc(RULES[k].counts)}</small></button>`).join('')}
+        <span class="tj-hint">Tap a coloured letter to see how to read it</span>
+      </div>
     </section>
-    ${showBismillah ? '<div class="bismillah" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>' : ''}
-    <div id="ayahs">${verseHtml}</div>`;
+    ${showBismillah ? `<div class="bismillah ${tajweedOn ? 'tajweed' : ''}" lang="ar">${tajweedAyah(BISMILLAH).map((w) => segHtml(w.segs)).join(' ')}</div>` : ''}
+    <div id="ayahs" class="${tajweedOn ? 'tajweed' : ''}">${verseHtml}</div>`;
 
   state.words = words;
   state.ayahStart = ayahStart;
   state.wordEls = $$('.w', $('#view'));
+  applyWeak();
+}
+
+const BISMILLAH = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
+const segHtml = (segs) => segs.map((x) => (x.rule ? `<span class="tj tj--${x.rule}" data-tj="${x.rule}">${esc(x.text)}</span>` : esc(x.text))).join('');
+
+const hifzMemory = () => ({ ...emptyMemory(), ...store.get('hifzMem', {}) });
+
+// Mark the words this reciter keeps getting wrong.
+function applyWeak() {
+  if (!state.surah) return;
+  const weak = weakWords(hifzMemory(), state.surah.number);
+  for (const el of state.wordEls) el.classList.toggle('w--weak', weak.has(el.dataset.wk));
+  const btn = $('[data-weak-toggle]');
+  if (btn) { btn.hidden = !weak.size; $('b', btn).textContent = weak.size; }
+}
+
+function setTajweed(on) {
+  state.settings.tajweed = on;
+  saveSettings();
+  $('#ayahs')?.classList.toggle('tajweed', on);
+  $('.bismillah')?.classList.toggle('tajweed', on);
+  const t = $('[data-tajweed-toggle]');
+  if (t) { t.classList.toggle('is-on', on); t.setAttribute('aria-pressed', on); }
+  const legend = $('.tj-legend');
+  if (legend) legend.hidden = !on;
+  focusRule(null);
+  hideTajweedTip();
+}
+
+// Show only one rule's colour, to practise it across the page.
+function focusRule(rule) {
+  const box = $('#ayahs');
+  if (!box) return;
+  const next = rule && box.dataset.tjFocus !== rule ? rule : '';
+  if (next) box.dataset.tjFocus = next; else delete box.dataset.tjFocus;
+  $$('.tj-chip').forEach((c) => c.classList.toggle('is-active', c.dataset.tjFocus === next));
+  if (next) toast(`Showing only ${RULES[next].name} – ${$$(`#ayahs .tj[data-tj="${next}"], #ayahs .tj[data-tj^="${next}-"]`).length} in this surah`);
+}
+
+function showTajweedTip(el) {
+  hideTajweedTip();
+  const rule = RULES[el.dataset.tj];
+  if (!rule) return;
+  const ayah = Number(el.closest('.ayah')?.dataset.ayah) || 0;
+  const tip = document.createElement('div');
+  tip.className = 'tj-tip';
+  tip.id = 'tjTip';
+  tip.innerHTML = `
+    <div class="tj-tip-head"><i class="tj-dot tj-dot--${el.dataset.tj}"></i><b>${esc(rule.name)}</b><span lang="ar">${esc(rule.arabic)}</span></div>
+    <div class="tj-tip-letters" lang="ar">${esc(el.textContent)}</div>
+    ${rule.counts !== '–' ? `<div class="tj-tip-counts">Hold for <b>${esc(rule.counts)}</b> counts</div>` : ''}
+    <p>${esc(rule.how)}</p>
+    ${ayah ? `<button class="btn btn--small" data-tip-play="${ayah}">${icons.play} Hear ${esc(reciterName())} read it</button>` : ''}`;
+  document.body.append(tip);
+  const r = el.getBoundingClientRect();
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  const left = Math.max(10, Math.min(window.innerWidth - w - 10, r.left + r.width / 2 - w / 2));
+  const top = r.top - h - 10 > 10 ? r.top - h - 10 : r.bottom + 10;
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+}
+function hideTajweedTip() { $('#tjTip')?.remove(); }
+
+function applyHifzView() {
+  const on = $('#hifzToggle').checked;
+  const v = $('#view');
+  v.classList.toggle('hifz', on);
+  v.classList.toggle('hifz-first', on && state.settings.hifzHide === 'first');
+  v.classList.toggle('hifz-meaning', on && state.settings.hifzHide === 'meaning');
+}
+
+function showHifzTest() {
+  const n = state.surah.verses.length;
+  const opt = (v, label) => `<option value="${v}" ${state.settings.hifzHide === v ? 'selected' : ''}>${label}</option>`;
+  showModal(`
+    <div class="drawer-kicker">Hifz test · ${esc(state.surah.transliteration)}</div>
+    <h2>Test your memorisation</h2>
+    <p class="sub">The text is hidden. Each word appears only when you recite it. If you pause, the next word is shown as a hint, and counted. Every slip is remembered, so Noor can tell you what to revise and when.</p>
+    <div class="hz-modes">
+      <label class="hz-mode"><input type="radio" name="hzMode" value="range" checked><span><b>Recite a passage</b><small>From memory, from one ayah to another</small></span></label>
+      <label class="hz-mode"><input type="radio" name="hzMode" value="next"><span><b>What comes next?</b><small>Noor shows a random ayah and you continue from memory</small></span></label>
+    </div>
+    <div class="hz-range">
+      <label>From ayah <input type="number" id="hzFrom" min="1" max="${n}" value="1"></label>
+      <label>to <input type="number" id="hzTo" min="1" max="${n}" value="${Math.min(n, 10)}"></label>
+      <button class="link" data-hz-all="${n}">whole surah</button>
+    </div>
+    <div class="field"><label for="hzHide">While you recite, show<small>A small cue makes it easier</small></label>
+      <select id="hzHide">${opt('all', 'Nothing (hardest)')}${opt('first', 'The first word of each ayah')}${opt('meaning', 'The meaning (translation)')}</select></div>
+    <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn btn--primary" data-hz-start>${icons.mic} Start the test</button></div>`);
+}
+
+function startHifzTest() {
+  const n = state.surah.verses.length;
+  const clamp = (x) => Math.max(1, Math.min(n, Math.round(Number(x)) || 1));
+  let from = clamp($('#hzFrom').value);
+  let to = clamp($('#hzTo').value);
+  if (to < from) [from, to] = [to, from];
+  const mode = $('input[name="hzMode"]:checked')?.value || 'range';
+  state.settings.hifzHide = $('#hzHide').value;
+  saveSettings();
+  closeModal();
+  if (mode === 'next') {
+    // Show ayah `cue`, then the reciter continues with the one after it.
+    const hi = Math.max(Math.min(to, n) - 1, 1);
+    const lo = Math.min(from, hi);
+    const cue = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const start = cue + 1;
+    $$('.ayah.hz-cue').forEach((a) => a.classList.remove('hz-cue'));
+    $(`#a-${cue}`)?.classList.add('hz-cue');
+    $(`#a-${cue}`)?.scrollIntoView({ block: 'center' });
+    startRecitation(start, { mode: 'hifz', to: start, status: `Ayah ${cue} is shown – recite the ayah that comes after it` });
+  } else {
+    $(`#a-${from}`)?.scrollIntoView({ block: 'center' });
+    startRecitation(from, { mode: 'hifz', to, status: `Hifz test · recite ayah ${from}${to > from ? `–${to}` : ''} from memory` });
+  }
 }
 
 // ---------------------------------------------------------------- recitation
@@ -278,6 +448,10 @@ function startRecitation(fromAyah = 1, opts = {}) {
   const session = new RecitationSession(state.words, state.ayahStart[fromAyah], { closeThreshold: close });
   session.engine = engine;
   session.mode = opts.mode || 'recite';
+  session.stopAt = opts.to ? (state.ayahStart[opts.to + 1] ?? state.words.length) : null;
+  session.hifzBefore = $('#hifzToggle').checked;
+  if (session.mode === 'hifz') $('#hifzToggle').checked = true;
+  hideTajweedTip();
   state.session = session;
   state.stuckCount = 0;
   state.lastSpeechAt = Date.now();
@@ -314,7 +488,7 @@ function startRecitation(fromAyah = 1, opts = {}) {
   $('#engineBadge').textContent = engine === 'quran' ? 'Quran model' : 'Browser';
   $('#engineBadge').className = `engine-badge engine-badge--${engine}`;
   $('#heard').textContent = '';
-  $('#view').classList.toggle('hifz', $('#hifzToggle').checked);
+  applyHifzView();
   markAhead();
   updateStats();
   setCurrent(session.pos);
@@ -336,6 +510,11 @@ function afterUpdate(ops) {
   setCurrent(s.previewPos);
   markAhead();
   updateStats();
+  if (s.stopAt != null && s.pos >= s.stopAt && !s.finished && !s.stopping) {
+    s.stopping = true;
+    $('#reciteStatus').textContent = 'Done. ما شاء الله';
+    setTimeout(() => state.session === s && stopRecitation(true), 900);
+  }
   if (s.finished) {
     $('#reciteStatus').textContent = 'Surah complete. ما شاء الله';
     setTimeout(() => state.session === s && stopRecitation(true), 1200);
@@ -436,7 +615,8 @@ function finishRecitation(showSummary = true) {
   clearInterval(state.stuckTimer);
   $('#hintBubble').hidden = true;
   $('#reciteBar').hidden = true;
-  $('#view').classList.remove('hifz');
+  $('#view').classList.remove('hifz', 'hifz-first', 'hifz-meaning');
+  if (s.mode === 'hifz') $('#hifzToggle').checked = s.hifzBefore;
   state.currentEl?.classList.remove('w--current');
   for (const i of state.previewMarked) state.wordEls[i]?.classList.remove('w--preview');
   $$('.ayah.is-reciting, .ayah.is-ahead').forEach((a) => a.classList.remove('is-reciting', 'is-ahead'));
@@ -451,7 +631,19 @@ function finishRecitation(showSummary = true) {
   const history = store.get('history', []);
   history.unshift({ at: Date.now(), surah: state.surah.number, surahName: state.surah.transliteration, fromAyah, toAyah, ...pick(sum, 'total', 'correct', 'mistakes', 'skipped', 'hinted', 'accuracy', 'maqam') });
   store.set('history', history.slice(0, 100));
+  // Spaced revision and weak words.
+  const now = Date.now();
+  const to = s.stopAt != null ? Math.min(s.pos, s.stopAt) : s.pos;
+  const mem = recordSession(hifzMemory(), { words: s.words, status: s.status, from: s.startIndex, to, now, mode: s.mode });
+  store.set('hifzMem', mem);
+  applyWeak();
+  const graded = Object.entries(mem.ayahs).filter(([k, v]) => v.last === now && Number(k.split(':')[0]) === state.surah.number);
+  if (graded.length) {
+    const nextDue = Math.min(...graded.map(([, v]) => v.due));
+    sum.revision = { days: Math.max(1, Math.round((nextDue - now) / 86400000)), streak: streak(mem, now), ayahs: graded.length, hifz: s.mode === 'hifz' };
+  }
   if (showSummary) showSummaryModal(sum, fromAyah, toAyah);
+  setTimeout(() => $$('.ayah.hz-cue').forEach((a) => a.classList.remove('hz-cue')), 300);
 }
 
 const pick = (o, ...keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
@@ -462,6 +654,7 @@ function showSummaryModal(sum, fromAyah, toAyah) {
   showModal(`
     <h2>${mood}</h2>
     <p class="sub">${esc(state.surah.transliteration)} · ayah ${fromAyah}${toAyah !== fromAyah ? `–${toAyah}` : ''}</p>
+    ${sum.revision ? `<p class="revise-note">🔁 ${sum.revision.ayahs} ayah${sum.revision.ayahs > 1 ? 's' : ''} added to your revision · next review in <b>${sum.revision.days} day${sum.revision.days > 1 ? 's' : ''}</b>${sum.revision.streak > 1 ? ` · 🔥 ${sum.revision.streak}-day streak` : ''}</p>` : ''}
     <div class="score">
       <div class="ring" style="--p:${sum.accuracy}"><span>${sum.accuracy}%</span></div>
       <div class="score-stats">
@@ -1092,12 +1285,31 @@ function bindEvents() {
     const mq = e.target.closest('[data-mq-open]');
     if (mq) return openMaqamPanel(mq.dataset.mqOpen);
     if (e.target.closest('[data-anywhere]')) return reciteAnywhere();
+    const rev = e.target.closest('[data-revise]');
+    if (rev) {
+      const [s, from, to] = rev.dataset.revise.split(':').map(Number);
+      state.pendingStart = { surah: s, ayah: from, opts: { mode: 'hifz', to, status: `Revision · recite ayah ${from}${to > from ? `–${to}` : ''} from memory` } };
+      location.hash = `#/surah/${s}/${from}`;
+      return;
+    }
     const hero = e.target.closest('[data-hero]');
     if (hero) {
       if (hero.dataset.hero === 'recite') startRecitation(1);
+      else if (hero.dataset.hero === 'hifz') showHifzTest();
       else playAyah(1, true);
       return;
     }
+    if (e.target.closest('[data-tajweed-toggle]')) return setTajweed(state.settings.tajweed === false);
+    const chip = e.target.closest('[data-tj-focus]');
+    if (chip) return focusRule(chip.dataset.tjFocus);
+    if (e.target.closest('[data-weak-toggle]')) {
+      const on = $('#ayahs').classList.toggle('show-weak');
+      $('[data-weak-toggle]').classList.toggle('is-on', on);
+      if (on) $('#ayahs .w--weak')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    const tj = e.target.closest('.tj');
+    if (tj && !state.session && state.settings.tajweed !== false && !e.target.closest('[data-act]')) return showTajweedTip(tj);
     const act = e.target.closest('[data-act]');
     if (!act) return;
     const ayah = Number(act.closest('.ayah').dataset.ayah);
@@ -1115,7 +1327,13 @@ function bindEvents() {
 
   $('#stopBtn').addEventListener('click', () => stopRecitation(true));
   $('#micBtn').addEventListener('click', () => stopRecitation(true));
-  $('#hifzToggle').addEventListener('change', (e) => { $('#view').classList.toggle('hifz', e.target.checked); markAhead(); });
+  $('#hifzToggle').addEventListener('change', () => { applyHifzView(); markAhead(); });
+  document.addEventListener('click', (e) => {
+    const play = e.target.closest('[data-tip-play]');
+    if (play) { playAyah(Number(play.dataset.tipPlay), false); return; }
+    if (!e.target.closest('.tj') && !e.target.closest('#tjTip')) hideTajweedTip();
+  });
+  $('#main').addEventListener('scroll', hideTajweedTip, { passive: true });
 
   $('#view').addEventListener('change', (e) => {
     if (e.target.id !== 'heroReciter') return;
@@ -1176,6 +1394,9 @@ function bindEvents() {
       else if (mqAct.dataset.mq === 'stop') { stopMaqamSolo(); renderMaqamPanel(); }
       return;
     }
+    if (e.target.closest('[data-hz-start]')) return startHifzTest();
+    const all = e.target.closest('[data-hz-all]');
+    if (all) { $('#hzFrom').value = 1; $('#hzTo').value = all.dataset.hzAll; return; }
     const again = e.target.closest('[data-again]');
     if (again) { closeModal(); const a = Number(again.dataset.again); $(`#a-${a}`)?.scrollIntoView({ block: 'center' }); startRecitation(a); return; }
     const go = e.target.closest('[data-goto]');
@@ -1203,7 +1424,8 @@ function bindEvents() {
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!$('#modal').hidden) closeModal();
+      if ($('#tjTip')) hideTajweedTip();
+      else if (!$('#modal').hidden) closeModal();
       else if (state.drawer) closeDrawer();
       else if (state.session) stopRecitation(true);
     }

@@ -1,73 +1,102 @@
-# Noor – AI Quran Companion
+# Noor – Quran Companion
 
-Noor listens while you recite, follows you word by word, and shows straight away when a word is wrong, skipped or forgotten. It also tells you which **maqam** you (or the reciter you are listening to) are reciting in. For any ayah it builds colourful study notes from classical tafsir: what the ayah says, its key words, the lesson (sabaq), and what Allah asks of us.
+Noor listens while you recite, follows you word by word, and shows straight away when a word is wrong, skipped or forgotten. It tests your **hifz** with the text hidden and tells you what to revise each day. It colours the **tajweed** rules so you can see where to make ghunnah and how long to hold each madd. It tells you which **maqam** you or the reciter are in. For any ayah it builds study notes from **Tafsir Ibn Kathir**, with word-by-word meanings. All of it is free: no paid API key is needed.
 
 ## Features
 
-**Live recitation tracking**
+**Live recitation checking**
 - Every word lights up green as you recite it, against the Uthmani mushaf text.
 - A **wrong word** turns red. Hover it to see what you actually said.
 - A **skipped or forgotten** word or ayah gets a dashed orange outline.
 - **Getting stuck:** pause for a few seconds (adjustable) and the next word appears in a hint bubble. Pause again and the next few words show.
-- **Hifz mode** hides the text and reveals each word only once you have recited it. Use it for memorisation.
-- If you start from a different ayah than the one you picked, the tracker finds your place on its own.
-- The isti'adha and Bismillah before a surah are recognised and ignored.
-- At the end you get a score, a list of words to review (tap one to jump to it), and a "practise again" button. Past sessions are kept on the home screen.
+- **Two recognisers:**
+  - *Quran model* (recommended): a free speech model trained on Quran recitation. It runs on your own computer, works in every browser, and your voice never leaves your machine. Settings → Recitation checking → *set up* downloads it once (about 110 MB).
+  - *Browser speech*: Chrome and Edge's general Arabic recogniser, which works with no download.
+- **Strictness:** gentle (beginners), normal, or strict (huffaz, exams).
+- **Recite anything:** press *Recite anything* on the home screen and start from any ayah of the Quran. Noor finds the surah and ayah and follows along.
+- If you start from a different ayah than the one you picked, the tracker finds your place on its own. The isti'adha and Bismillah are recognised and ignored.
+- At the end you get a score, a list of words to review (tap one to jump to it), and a "practise again" button.
+
+**Hifz (memorisation)** (🧠 Test my hifz)
+- **Recite a passage:** choose a range, from one ayah to another. The text is hidden, and each word appears only once you recite it.
+- **What comes next?** Noor shows a random ayah, and you recite the one after it from memory.
+- **Cues:** show nothing (hardest), the first word of each ayah, or only the meaning.
+- **Spaced revision:** every ayah you finish is scheduled. If you recite it without a slip, it comes back after 1, 2, 4, 7, 15, 30 and then 60 days. A wrong, skipped or prompted word brings it back sooner. The home screen shows what is due today and a *Revise* button for each passage.
+- **Weak spots:** Noor remembers the exact words you keep getting wrong. *⚠ Weak spots* highlights them in the surah, and they clear once you get them right.
+- **Progress:** day streak, ayahs memorised, and a progress bar for every surah you are learning.
+
+**Tajweed colours** (🎨)
+- Each letter is coloured by the rule that applies when reading continuously and stopping at the end of the ayah (Hafs 'an 'Asim). The rules are worked out from the Uthmani text, so they cover the whole Quran:
+  - **Madd lazim, 6 counts:** a madd letter before a shadda or sukun (ٱلضَّآلِّينَ), and the opening letters (الٓمٓ).
+  - **Madd muttasil, 4–5 counts:** the madd letter and a hamza in the same word (سَوَآءٌ).
+  - **Madd munfasil, 4–5 counts:** a madd at the end of a word, before a hamza at the start of the next (بِمَآ أُنزِلَ).
+  - **Madd 'arid lis-sukun and madd leen, 2, 4 or 6 counts:** on the word you stop on (ٱلرَّحِيمِ, خَوۡفِۭ).
+  - **Ghunnah:** on a noon or meem with shadda.
+  - **Ikhfa** and **ikhfa shafawi.**
+  - **Iqlab.**
+  - **Idgham with ghunnah** and **idgham shafawi.**
+  - **Idgham without ghunnah,** including mutamathilayn and mutajanisayn.
+  - **Qalqalah,** sughra and kubra.
+  - **Silent letters:** hamzat al-wasl, the lam of al- before a sun letter, and letters marked as not pronounced.
+- **Tap any coloured letter** to see the rule's name in English and Arabic, how many counts to hold it, and how to read it. A button plays the reciter reading that ayah.
+- **Practise one rule:** tap a rule in the legend and only that rule stays coloured across the surah.
+
+**Study notes for any ayah** (✨ Notes), free
+- Shown as a handwritten notebook page: ruled paper, coloured pens, sticky notes and hand-drawn bubbles.
+- **Without any AI or key:** the key points of Tafsir Ibn Kathir for the ayah, word-by-word meanings (Arabic → English or Urdu, with transliteration), an Urdu tafsir where one is available, and the other ayahs the tafsir refers to (tap to open).
+- **Optional free AI on your computer:** if [Ollama](https://ollama.com) is installed with a model (for example `ollama pull qwen2.5:7b`), Noor uses it to write fuller notes from the Ibn Kathir text: the meaning, the lesson, what Allah asks of us, and things to do today. Nothing is sent anywhere.
+- **Optional:** with an Anthropic API key, the notes are written by Claude instead.
+- Language: English + Urdu mixed, English only, or Urdu only. The full tafsir is always one tab away.
+
+**Listening**
+- 23 reciters, including **Yasser Al-Dossari**, Mishary Alafasy, Abdur-Rahman As-Sudais, Maher Al-Muaiqly, Saud Ash-Shuraim, Nasser Al-Qatami, Abu Bakr Ash-Shatri, Saad Al-Ghamdi, Ahmed Al-Ajmi, Fares Abbad, Al-Husary (murattal and mujawwad), Al-Minshawi (murattal and mujawwad) and Abdul Basit (murattal and mujawwad).
+- Each reciter has backup audio sources. If one server fails, the next one is tried.
+- Ayah by ayah, or the whole surah in sequence. Change the reciter from the surah header.
 
 **Maqam detection** (🎵)
-- **While you recite:** a chip in the recite bar shows your maqam and its tonic, e.g. *Saba on E3*, and the end-of-session summary records it.
-- **While you listen:** a pill at the bottom shows the reciter's maqam, e.g. *Mishary Alafasy · Hijaz on C3*.
-- **On its own:** the 🎵 button at the top opens the detector. Recite, or play any recitation near the microphone. This works in every modern browser, including ones without speech recognition.
-- Covers the eight main maqamat: Bayati, Rast, Hijaz, Saba, Nahawand, Ajam, Kurd and Sikah. Tap a result to see the maqam in Arabic, its character, its steps (¾ ¾ 1 …), a chart of the notes you actually used against the maqam's scale with a live dot for the note you are singing now, and how strongly the other maqamat match.
-- A first estimate comes after about 8 seconds of voice, with a confidence label: *unsure*, *fairly sure* or *confident*. Older notes fade out over about a minute, so a change of maqam is picked up.
-- It can be switched off in Settings.
-
-**Study notes for any ayah** (✨ Notes)
-- Shown as a handwritten notebook page: ruled paper with spiral rings, coloured pens, sticky notes, hand-drawn bubbles around key words, and a highlighted reminder at the end.
-- On the page: the ayah and its Urdu translation on a sticky note, the English translation, what the ayah says and its meaning, key words (Arabic → meaning), the central message, the lesson (*This ayah teaches us*), background, a *What Allah wants from us* checklist, *Do this today*, *Think about it*, a closing reminder, and related ayahs (tap to open).
-- Language: **English + Urdu mixed** (explanations in Urdu, lessons and action points in English, like a bilingual student's notebook), English only, or Urdu only.
-- They are written by Claude **from the text of Tafsir Ibn Kathir**, which is sent with every request. The prompt forbids inventing hadith, narrations or occasions of revelation, and asks the model to leave a field empty rather than guess. The full tafsir is always one tab away so you can check it.
-- Each ayah's notes are generated once, then cached on disk.
+- While you recite, while you listen, or on its own. It covers Bayati, Rast, Hijaz, Saba, Nahawand, Ajam, Kurd and Sikah, and shows the tonic, a confidence label and a chart of the notes you used.
 
 **Reading**
-- All 114 surahs, with English (Saheeh International) and/or Urdu translation and optional transliteration.
-- Ayah-by-ayah audio (Alafasy, Husary, Minshawi, Sudais), or the whole surah in sequence.
+- All 114 surahs, with English (Saheeh International) and/or Urdu translation, and optional transliteration.
 - Search by surah name or number, or type `2:255` to jump straight to an ayah.
 - Light and dark themes, adjustable Arabic text size, and works on phones.
 
 ## Running it
 
-Requirements: Node.js 18 or newer.
+You need Node.js 18 or newer.
 
 ```bash
 cd quran-app
 npm install
-```
-
-```bash
-export ANTHROPIC_API_KEY=sk-ant-...   # needed for the AI notes only
-```
-
-```bash
 npm start
 ```
 
-Then open **http://localhost:3000 in Google Chrome or Microsoft Edge**. Live recitation tracking uses the browser's Arabic speech recognition, which those browsers provide on desktop and Android. The microphone only works on `localhost` or over HTTPS.
+Then open **http://localhost:3000**. The microphone only works on `localhost` or over HTTPS.
 
-Without an API key everything else still works: reading, audio, recitation tracking and the full tafsir. Only the AI notes are switched off.
+**For precise checking**, open Settings → Recitation checking → *set up* and download the Quran model. `npm install` installs the model runtime (`onnxruntime-node`) as an optional dependency. If it could not be installed on your system, the app keeps working with the browser's recogniser in Chrome or Edge.
+
+**For fuller AI notes (optional, free):** install Ollama, run `ollama pull qwen2.5:7b`, and restart Noor. The startup log shows which notes engine is in use.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | Enables AI notes |
-| `NOTES_MODEL` | `claude-opus-5-5` | Model used for notes |
 | `PORT` | `3000` | HTTP port |
-| `CACHE_DIR` | `./data/cache` | Where tafsir and notes are cached |
+| `CACHE_DIR` | `./data/cache` | Tafsir, word meanings and notes cache |
+| `DATA_DIR` | `./data` | Where the Quran model is stored |
+| `OLLAMA_URL` | `http://127.0.0.1:11434` | Local Ollama server |
+| `OLLAMA_MODEL` | best installed | Ollama model to use for notes |
+| `OLLAMA` | – | Set to `off` to skip Ollama |
+| `ANTHROPIC_API_KEY` | – | Optional: notes by Claude |
+| `NOTES_MODEL` | `claude-opus-5-5` | Claude model used for notes |
+| `ASR_REPO` | `muhdur/tilawi-fastconformer-quran` | Hugging Face repo of the Quran speech model |
+| `HF_BASE` | `https://huggingface.co` | Hugging Face mirror |
+| `QURAN_API_BASE` | Quran.com API v4 | Tafsir and word-by-word source |
 | `TAFSIR_ID_IBN_KATHIR` | `169` | Quran.com tafsir resource id |
-| `AUDIO_BASE` | Islamic Network CDN | Where recitation audio is fetched from |
+| `AUDIO_BASE` | Islamic Network CDN | Recitation audio (first source) |
+| `EVERYAYAH_BASE` | `https://everyayah.com/data` | Recitation audio (backup source) |
 
 ## How the tracking works
 
-1. The browser turns speech into Arabic text, a phrase at a time (`public/js/recitation/speech.js`).
+1. Speech is turned into Arabic text a phrase at a time: by the Quran model on the server (`segmenter.js` cuts phrases at pauses, `quran-asr.js` sends them, `lib/asr.js` decodes them), or by the browser (`speech.js`).
 2. Both that text and the mushaf words are normalised (`arabic.js`). Diacritics and Quranic marks are removed, and hamza, alef, ya and ta-marbuta forms are unified. A "skeleton" form without long vowels absorbs Uthmani spelling differences, so ٱلۡعَٰلَمِينَ matches العالمين and صِرَٰطَ matches صراط.
 3. A dynamic-programming alignment (`aligner.js`) places each heard word as a match, a wrong word, or an extra word (a repetition or noise). Mushaf words it passes over are skipped. Words not reached yet stay pending, so nothing is marked wrong just because you haven't said it.
 4. `session.js` keeps the state: it commits settled phrases, previews words still being recognised, holds an uncertain last word until the next phrase gives context, detects pauses for hints, and relocates you if you jump.
@@ -109,18 +138,20 @@ When the result says *confident*, it was right about 96% of the time. When the m
 
 Of the injected wrong words that are not caught as "wrong", nearly all are still flagged (as "skipped"), so the reciter still sees the spot.
 
+
 ### Limitations
 
-- **This measures the matching logic, not real voices.** In real use the result also depends on how well the browser recognises your recitation, your microphone and background noise. Recognisers are trained mostly on everyday speech, so slow, melodic tajweed can sometimes be misheard. A word that is misheard but close to the right one is shown amber ("check") rather than red.
-- **Word level, not harakat or tajweed level.** The browser's recogniser returns words without vowel marks, so a wrong vowel on the right word (for example a fatha read as a kasra) or a tajweed rule (madd, ghunnah, qalqalah) cannot be judged. That needs a speech model trained on Quran recitation. The tracker is built so a different recogniser can be plugged in (`speech.js` emits plain text phrases) – see *Next steps*.
-- Chrome and Edge send the audio to their speech service to be transcribed.
-- AI notes are a study aid grounded in Tafsir Ibn Kathir, not a fatwa or a substitute for a qualified teacher.
+- **Words and letters, not harakat.** Both recognisers return text without vowel marks. A wrong vowel on the right word (a fatha read as a kasra), or whether you really held a madd for 6 counts or made the ghunnah, cannot be judged from your voice yet. The tajweed colours show you what to do; a teacher still has to listen to how you do it.
+- The tajweed colours follow the mushaf signs and the common rules of Hafs by way of ash-Shatibiyyah. Where scholars allow several lengths (munfasil 4–5, 'arid 2/4/6), the card says so.
+- The Quran model and its download, the reciter audio servers and the Quran.com tafsir API are third-party services. They were tested here against stand-ins with the same responses, not the live services.
+- Chrome and Edge's recogniser sends audio to their speech service. The Quran model does not.
+- Notes are a study aid grounded in Tafsir Ibn Kathir, not a fatwa or a substitute for a qualified teacher.
 
 ### Next steps
 
-- Plug in a Quran-specific speech model, such as an open Whisper model fine-tuned on Quran recitation, running on the server. That would give harakat-level checks, work in every browser, and keep audio private.
-- Teacher accounts that assign surahs and see students' review lists.
-- Spaced-repetition review of the words a reciter gets wrong most often.
+- A recitation model that outputs harakat, for vowel-level checking, and an audio-based check of madd lengths and ghunnah.
+- Teacher accounts that assign surahs and see students' revision lists.
+- An app for phones that works offline.
 
 ## Project layout
 
@@ -129,31 +160,35 @@ quran-app/
 ├── server.js                  HTTP server and API
 ├── lib/
 │   ├── quran.js               Quran text and translations
-│   ├── tafsir.js              Tafsir fetch and cache (Quran.com API)
-│   └── notes.js               AI notes (Claude, structured output, grounded in tafsir)
+│   ├── reciters.js            reciters and their audio sources
+│   ├── tafsir.js              tafsir, Urdu tafsir and word-by-word meanings (Quran.com API, cached)
+│   ├── free-notes.js          notes from the tafsir with no AI
+│   ├── notes.js               notes engine: Claude, Ollama or free
+│   ├── asr.js                 Quran speech model: download, CTC decoding, transcription
+│   └── finder.js              find the ayah from a recited phrase
 ├── public/
 │   ├── index.html, css/, icon.svg
 │   └── js/
-│       ├── app.js             UI: reader, recite bar, hints, notes drawer, maqam, summary
-│       ├── maqam/
-│       │   ├── templates.js   the eight maqamat (scales in cents, character)
-│       │   ├── pitch.js       YIN pitch detection
-│       │   ├── analyzer.js    note histogram, qarar, maqam matching
-│       │   ├── live.js        microphone / audio-element listener (Web Audio)
-│       │   └── ui.js          maqam panel and pitch chart
+│       ├── app.js             UI: reader, recite bar, hifz, tajweed, notes drawer, maqam
+│       ├── tajweed.js         tajweed rules from the Uthmani text
+│       ├── hifz.js            spaced revision, weak words, streaks
+│       ├── maqam/             pitch detection and maqam matching
 │       └── recitation/
 │           ├── arabic.js      normalisation and similarity
 │           ├── aligner.js     word alignment
 │           ├── session.js     recitation state, hints, summary
-│           └── speech.js      browser speech recognition
+│           ├── speech.js      browser speech recognition
+│           ├── segmenter.js   voice activity detection and phrase cutting
+│           └── quran-asr.js   microphone → Quran model
 └── test/                      unit and whole-Quran tests
 ```
 
-API: `GET /api/audio/:reciter/:n.mp3` (audio relay), `GET /api/surahs`, `GET /api/surah/:n`, `GET /api/tafsir/:surah/:ayah`, `GET /api/notes/:surah/:ayah?lang=en|ur`, `GET /api/health`.
+API: `GET /api/surahs`, `GET /api/surah/:n`, `GET /api/reciters`, `GET /api/audio/:reciter/:surah/:ayah.mp3`, `GET /api/tafsir/:surah/:ayah`, `GET /api/notes/:surah/:ayah?lang=en|ur|mix`, `GET /api/asr/status`, `POST /api/asr/download`, `POST /api/asr/transcribe`, `POST /api/locate`, `GET /api/health`.
 
 ## Sources and credits
 
 - Quran text: Uthmani script from [The Noble Qur'an Encyclopedia](https://quranenc.com), via the [`quran-json`](https://github.com/risan/quran-json) package (CC BY-SA 4.0), with Saheeh International English and an Urdu translation.
-- Tafsir: Tafsir Ibn Kathir (Abridged), via the [Quran.com API](https://api-docs.quran.com).
-- Recitation audio: [Islamic Network CDN](https://alquran.cloud/cdn).
+- Tafsir and word-by-word meanings: Tafsir Ibn Kathir (Abridged) and others, via the [Quran.com API](https://api-docs.quran.com).
+- Recitation audio: [Islamic Network CDN](https://alquran.cloud/cdn) and [EveryAyah](https://everyayah.com).
+- Quran speech model: [Tilawi FastConformer](https://huggingface.co/muhdur/tilawi-fastconformer-quran) (CC BY 4.0), fine-tuned from NVIDIA's FastConformer.
 - Fonts: Amiri, Noto Nastaliq Urdu and Plus Jakarta Sans (Google Fonts).
