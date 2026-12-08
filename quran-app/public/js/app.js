@@ -1,6 +1,7 @@
 import { splitWords } from './recitation/arabic.js';
 import { RecitationSession, STATUS } from './recitation/session.js';
 import { SpeechTracker } from './recitation/speech.js';
+import { QuranAsrTracker } from './recitation/quran-asr.js';
 import { MaqamListener } from './maqam/live.js';
 import { confidenceLabel } from './maqam/analyzer.js';
 import { liveHtml, shortLabel, pitchX } from './maqam/ui.js';
@@ -45,8 +46,12 @@ const icons = {
 };
 
 // ---------------------------------------------------------------- state
-const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy', maqam: true };
-const RECITER_NAMES = { 'ar.alafasy': 'Mishary Alafasy', 'ar.husary': 'Mahmoud Khalil Al-Husary', 'ar.minshawi': 'Muhammad Al-Minshawi', 'ar.abdurrahmaansudais': 'Abdur-Rahman As-Sudais' };
+const defaults = { translation: 'en', notesLang: 'mix', hintDelay: 4, fontSize: 34, theme: 'auto', transliteration: false, reciter: 'ar.alafasy', maqam: true, engine: 'auto', strictness: 'normal' };
+// How close a recognised word must be to count as a near match (amber) rather
+// than a mistake. The Quran model hears much more exactly, so it is judged
+// more strictly.
+const CLOSE = { browser: { gentle: 0.65, normal: 0.75, strict: 0.85 }, quran: { gentle: 0.8, normal: 0.88, strict: 0.95 } };
+const reciterName = (id = state.settings.reciter) => state.reciters.find((r) => r.id === id)?.name || 'the reciter';
 const state = {
   settings: { ...defaults, ...store.get('settings', {}) },
   surahs: [],
@@ -64,6 +69,7 @@ const state = {
   ai: false,
   drawer: null,       // {surah, ayah, tab, lang}
   playing: null,      // {surah, ayah, continuous}
+  reciters: [],
   maqam: { recite: null, audio: null, audioKey: null, solo: null, panel: null },
 };
 const surahCache = new Map();
@@ -120,6 +126,11 @@ function renderHome() {
         <b>${esc(state.surahs[last.surah - 1]?.transliteration || '')}, ayah ${last.ayah}</b>
         <small>Pick up where you left off</small>
       </a>` : ''}
+
+    <button class="anywhere-cta" data-anywhere>
+      <span class="mic mic--small">${icons.mic}</span>
+      <span><b>Recite anything</b><small>Start from any ayah – Noor finds where you are and follows along</small></span>
+    </button>
 
     <h2 class="section-title">Start with</h2>
     <div class="grid">
@@ -180,6 +191,12 @@ async function renderSurah(n, ayah) {
     }
   }
   store.set('lastRead', { surah: n, ayah: ayah || 1 });
+  const pending = state.pendingStart;
+  if (pending && pending.surah === n) {
+    state.pendingStart = null;
+    startRecitation(pending.ayah, pending.opts);
+    if (pending.text && state.session) afterUpdate(state.session.commit(pending.text));
+  }
 }
 
 function buildSurahDom(surah) {
@@ -219,6 +236,9 @@ function buildSurahDom(surah) {
       <div class="hero-actions">
         <button class="btn btn--primary" data-hero="recite">${icons.mic} Recite from the start</button>
         <button class="btn" data-hero="play">${icons.play} Listen to surah</button>
+        <label class="reciter-pick" title="Reciter">🎙
+          <select id="heroReciter" aria-label="Reciter">${state.reciters.map((r) => `<option value="${r.id}" ${r.id === state.settings.reciter ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+        </label>
       </div>
     </section>
     ${showBismillah ? '<div class="bismillah" lang="ar">بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ</div>' : ''}
@@ -236,27 +256,36 @@ const STATUS_CLASS = {
 };
 const ALL_STATUS_CLASSES = [...Object.values(STATUS_CLASS), 'w--preview', 'w--current', 'peek'];
 
-function startRecitation(fromAyah = 1) {
+// Which recogniser to use: the Quran model when it is installed (or chosen),
+// otherwise the browser's speech recognition.
+function pickEngine() {
+  const st = state.asr || {};
+  const quranReady = st.installed && st.runtime && QuranAsrTracker.supported;
+  if (state.settings.engine === 'browser') return SpeechTracker.supported ? 'browser' : quranReady ? 'quran' : null;
+  if (state.settings.engine === 'quran') return quranReady ? 'quran' : null;
+  return quranReady ? 'quran' : SpeechTracker.supported ? 'browser' : null;
+}
+
+function startRecitation(fromAyah = 1, opts = {}) {
   if (!state.surah) return;
-  if (!SpeechTracker.supported) {
-    showModal(`
-      <h2>Live recitation needs Chrome or Edge</h2>
-      <p class="sub">This browser does not offer Arabic speech recognition. Open Noor in Google Chrome or Microsoft Edge on a computer or Android phone to recite with live tracking.</p>
-      <div class="modal-actions"><button class="btn btn--primary" data-close>OK</button></div>`);
-    return;
-  }
+  const engine = pickEngine();
+  if (!engine) return showAsrSetup(true);
   stopRecitation(false);
   stopAudio();
   for (const el of state.wordEls) el.classList.remove(...ALL_STATUS_CLASSES), el.removeAttribute('data-heard');
 
-  const session = new RecitationSession(state.words, state.ayahStart[fromAyah]);
+  const close = CLOSE[engine][state.settings.strictness] ?? CLOSE[engine].normal;
+  const session = new RecitationSession(state.words, state.ayahStart[fromAyah], { closeThreshold: close });
+  session.engine = engine;
+  session.mode = opts.mode || 'recite';
   state.session = session;
   state.stuckCount = 0;
   state.lastSpeechAt = Date.now();
   state.previewMarked = [];
 
-  const tracker = new SpeechTracker({ lang: 'ar-SA' });
+  const tracker = engine === 'quran' ? new QuranAsrTracker() : new SpeechTracker({ lang: 'ar-SA' });
   state.tracker = tracker;
+  tracker.addEventListener('level', (e) => $('#reciteBar').style.setProperty('--lvl', e.detail.toFixed(2)));
   tracker.addEventListener('final', (e) => {
     state.lastSpeechAt = Date.now();
     $('#heard').textContent = e.detail;
@@ -271,16 +300,19 @@ function startRecitation(fromAyah = 1) {
   tracker.addEventListener('state', (e) => {
     state.listening = e.detail === 'listening';
     $('#reciteBar').classList.toggle('is-idle', !state.listening);
-    if (e.detail === 'stopped' && state.session === session) finishRecitation();
+    if (e.detail === 'stopped' && state.session === session) finishRecitation(session.showSummary ?? true);
   });
   tracker.addEventListener('error', (e) => {
+    if (e.detail.code === 'model-missing') { finishRecitation(false); return showAsrSetup(true); }
     toast(e.detail.message, 'error');
     if (!tracker.active && state.session === session) finishRecitation();
   });
 
   $('#reciteBar').hidden = false;
   $('#reciteBar').classList.add('is-idle');
-  $('#reciteStatus').textContent = `Listening… recite from ayah ${fromAyah}`;
+  $('#reciteStatus').textContent = opts.status || `Listening… recite from ayah ${fromAyah}`;
+  $('#engineBadge').textContent = engine === 'quran' ? 'Quran model' : 'Browser';
+  $('#engineBadge').className = `engine-badge engine-badge--${engine}`;
   $('#heard').textContent = '';
   $('#view').classList.toggle('hifz', $('#hifzToggle').checked);
   markAhead();
@@ -382,7 +414,15 @@ function checkStuck() {
 
 function stopRecitation(showSummary = true) {
   if (!state.session) return;
-  state.tracker?.stop();
+  const t = state.tracker;
+  if (t instanceof QuranAsrTracker && t.active) {
+    // Let the last phrase be recognised first; 'stopped' then finishes the session.
+    state.session.showSummary = showSummary;
+    $('#reciteStatus').textContent = 'Finishing… checking your last words';
+    t.stop();
+    return;
+  }
+  t?.stop();
   finishRecitation(showSummary);
 }
 
@@ -454,9 +494,9 @@ function showSummaryModal(sum, fromAyah, toAyah) {
 
 // ---------------------------------------------------------------- audio
 const audio = () => $('#audio');
-function audioUrl(global) {
+function audioUrl(surah, ayah) {
   // Served through our own server so the maqam detector may analyse it.
-  return `/api/audio/${state.settings.reciter}/${global}.mp3`;
+  return `/api/audio/${state.settings.reciter}/${surah}/${ayah}.mp3`;
 }
 function playAyah(ayah, continuous = false) {
   const v = state.surah?.verses[ayah - 1];
@@ -465,7 +505,7 @@ function playAyah(ayah, continuous = false) {
   if (state.playing && state.playing.ayah === ayah && !a.paused) { stopAudio(); return; }
   $$('.ayah.is-playing').forEach((el) => el.classList.remove('is-playing'));
   state.playing = { surah: state.surah.number, ayah, continuous };
-  a.src = audioUrl(v.global);
+  a.src = audioUrl(state.surah.number, ayah);
   startMaqamAudio();
   a.play().catch(() => toast('Could not play audio. Check your internet connection.', 'error'));
   const el = $(`#a-${ayah}`);
@@ -544,7 +584,7 @@ async function renderDrawerBody() {
   }
 
   body.innerHTML = `
-    <div class="loading-msg"><span class="spinner"></span>Preparing notes from Tafsir Ibn Kathir… the first time takes a little while.</div>
+    <div class="loading-msg"><span class="spinner"></span>Preparing notes from Tafsir Ibn Kathir…${state.notesEngine === 'ollama' ? ' The AI on your computer can take a minute.' : ''}</div>
     ${'<div class="skeleton"></div>'.repeat(4)}`;
   try {
     const r = await api(`/api/notes/${d.surah}/${d.ayah}?lang=${d.lang}`);
@@ -554,7 +594,7 @@ async function renderDrawerBody() {
     if (!still()) return;
     body.classList.remove('urdu-notes');
     body.innerHTML = `
-      <div class="notice ${err.status === 503 ? '' : 'notice--error'}">${esc(err.message)}</div>
+      <div class="notice notice--error">${esc(err.message)}</div>
       <p style="color:var(--muted);font-size:14px">You can still read the full classical commentary.</p>
       <button class="btn" data-tab-jump="tafsir">${icons.book} Open Tafsir Ibn Kathir</button>`;
   }
@@ -573,8 +613,8 @@ function notesHtml(r, v, surahName) {
   const n = r.notes;
   const ur = r.lang === 'ur';
   const H = ur
-    ? { words: 'اہم الفاظ', lessons: 'یہ آیت ہمیں سکھاتی ہے', wants: 'اللہ ہم سے کیا چاہتا ہے', action: 'آج کا عمل', reflect: 'سوچیے', context: 'پس منظر', related: 'متعلقہ آیات' }
-    : { words: 'Key words', lessons: 'This ayah teaches us', wants: 'What Allah wants from us', action: 'Do this today', reflect: 'Think about it', context: 'Background', related: 'Read also' };
+    ? { words: 'اہم الفاظ', lessons: 'یہ آیت ہمیں سکھاتی ہے', wants: 'اللہ ہم سے کیا چاہتا ہے', action: 'آج کا عمل', reflect: 'سوچیے', context: 'پس منظر', related: 'متعلقہ آیات', points: 'تفسیر ابن کثیر سے' }
+    : { words: 'Key words', lessons: 'This ayah teaches us', wants: 'What Allah wants from us', action: 'Do this today', reflect: 'Think about it', context: 'Background', related: 'Read also', points: 'From Tafsir Ibn Kathir' };
   const bullets = (items, pen) => items.map((x, i) => `<div class="nb-bullet">${heart(i + (pen.length))}${line(x, `pen-${pen}`)}</div>`).join('');
   const [mainWord, ...otherWords] = n.key_words || [];
 
@@ -626,6 +666,11 @@ function notesHtml(r, v, surahName) {
         <div class="nb-label pen-ink">${H.lessons}</div>
         ${n.lessons.map((x) => line(x, 'nb-tight')).join('')}
       </div>` : ''}
+      ${n.points?.length ? `
+      <div class="sticky sticky--green sticky--dotted" style="--r:-1.5deg">
+        <div class="nb-label pen-ink">${H.points}</div>
+        ${n.points.map((x) => `<div class="nb-bullet">• ${line(x, 'nb-tight')}</div>`).join('')}
+      </div>` : ''}
       <div class="nb-col nb-col--narrow">
         <div class="bubble bubble--title pen-orange" style="--r:2deg">${line(n.title, 'nb-tight')}</div>
         ${n.context ? `<div class="nb-context"><div class="nb-label pen-purple">${H.context}</div>${line(n.context, 'pen-purple nb-tight')}</div>` : ''}
@@ -652,7 +697,9 @@ function notesHtml(r, v, surahName) {
   </article>
   <div class="source-note">
     ${esc(n.source_note)}<br>
-    AI-generated study notes${r.tafsir ? ` based on ${esc(r.tafsir.source)}` : ''}. They are an aid to understanding, not a substitute for a qualified scholar.
+    ${r.kind === 'free'
+      ? `Free notes, made without AI from the tafsir's own words.${r.notice ? ` (${esc(r.notice)})` : ''} For notes with lessons, “what Allah wants from us” and an action for today, you can install a free AI on your computer – <a href="#" data-help="free-ai">see how</a>.`
+      : `AI-generated study notes${r.engine === 'ollama' ? ` (${esc(r.model)}, running on your computer)` : ''}${r.tafsir ? ` based on ${esc(r.tafsir.source)}` : ''}. They are an aid to understanding, not a substitute for a qualified scholar.`}
   </div>`;
 }
 
@@ -728,7 +775,7 @@ function stopMaqamAudio() {
 }
 
 function paintMaqamPill(res) {
-  const who = RECITER_NAMES[state.settings.reciter] || 'Reciter';
+  const who = reciterName();
   $('#maqamPillText').textContent = res?.ready ? `${who} · ${shortLabel(res)}` : `${who} · detecting maqam…`;
   $('#maqamPill').classList.toggle('is-ready', !!res?.ready);
 }
@@ -784,7 +831,7 @@ function renderMaqamPanel() {
   const res = l ? l.result() : panel === 'last' || (panel === 'solo' && last?.source === 'solo') ? last?.result : null;
   const sourceText = {
     recite: 'Listening to your recitation',
-    audio: `Listening to ${esc(RECITER_NAMES[state.settings.reciter] || 'the reciter')}`,
+    audio: `Listening to ${esc(reciterName())}`,
     solo: state.maqam.solo ? 'Listening to your voice through the microphone' : 'Recite or play a recitation near your microphone, and Noor will tell you its maqam.',
     last: 'From your last recitation',
   }[panel];
@@ -817,8 +864,144 @@ function onMaqamPitch(source, p) {
   dot.setAttribute('cx', p ? pitchX(p.cents, Number(dot.dataset.tonic)).toFixed(1) : -20);
 }
 
+function showFreeAiHelp() {
+  showModal(`
+    <h2>Free AI notes on your own computer</h2>
+    <p class="sub">No key, no payment, and nothing leaves your computer.</p>
+    <ol class="steps">
+      <li>Download and install <b>Ollama</b> from <b>ollama.com</b> (Windows, Mac or Linux).</li>
+      <li>Open PowerShell and run <code>ollama pull qwen2.5:7b</code>. It downloads about 4.7 GB once. On a slower computer, use <code>qwen2.5:3b</code> instead.</li>
+      <li>Restart Noor (<code>npm start</code>). It finds Ollama by itself, and the notes then include lessons, “what Allah wants from us” and more.</li>
+    </ol>
+    <p class="mq-note">Notes from a small local model are good but less polished than the paid Claude notes, and Urdu is weaker. The full Tafsir Ibn Kathir is always one tab away to check them.</p>
+    <div class="modal-actions"><button class="btn btn--primary" data-close>OK</button></div>`);
+}
+
+// ---------------------------------------------------------------- recite anywhere
+// Recite any ayah from memory; Noor finds where it is in the Quran, opens that
+// surah and carries on following from there.
+function reciteAnywhere() {
+  const engine = pickEngine();
+  if (!engine) return showAsrSetup(true);
+  stopRecitation(false);
+  stopAudio();
+  showModal(`
+    <div class="anywhere">
+      <div class="mic mic--big"><span class="mic-ring"></span>${icons.mic}</div>
+      <h2>Recite any ayah</h2>
+      <p class="sub">Start anywhere in the Quran. After a few words Noor finds the surah and ayah and follows you from there.</p>
+      <div class="heard heard--big" id="anyHeard" dir="rtl" lang="ar"></div>
+      <div id="anyMsg" class="mq-note"></div>
+      <div class="modal-actions"><button class="btn" data-close>Cancel</button></div>
+    </div>`);
+  const tracker = engine === 'quran' ? new QuranAsrTracker() : new SpeechTracker({ lang: 'ar-SA' });
+  state.anywhere = tracker;
+  let text = '', tries = 0;
+  const cancel = () => { if (state.anywhere === tracker) { state.anywhere = null; tracker.stop(); } };
+  state.onModalClose = cancel;
+  tracker.addEventListener('interim', (e) => { if (e.detail) $('#anyHeard') && ($('#anyHeard').textContent = `${text} ${e.detail}`); });
+  tracker.addEventListener('error', (e) => { toast(e.detail.message, 'error'); });
+  tracker.addEventListener('final', async (e) => {
+    text = `${text} ${e.detail}`.trim();
+    if ($('#anyHeard')) $('#anyHeard').textContent = text;
+    let r;
+    try {
+      const res = await fetch('/api/locate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+      r = await res.json();
+    } catch { return; }
+    if (state.anywhere !== tracker) return;
+    if (r.surah && r.matched >= 3) {
+      state.anywhere = null;
+      state.onModalClose = null;
+      tracker.stop();
+      closeModal();
+      const name = state.surahs[r.surah - 1]?.transliteration || '';
+      const also = r.alternatives?.length ? ` (the same words also appear in ${r.alternatives.slice(0, 3).map((x) => `${x.surah}:${x.ayah}`).join(', ')})` : '';
+      toast(`Found: ${name} ${r.surah}:${r.ayah}${also}`);
+      state.pendingStart = { surah: r.surah, ayah: r.ayah, text, opts: { status: `Found ${name} ${r.surah}:${r.ayah} – keep reciting` } };
+      const target = `#/surah/${r.surah}/${r.ayah}`;
+      if (location.hash === target) renderSurah(r.surah, r.ayah);
+      else location.hash = target;
+    } else if (++tries >= 4 && $('#anyMsg')) {
+      $('#anyMsg').textContent = 'Not found yet – keep reciting a little more, a bit closer to the microphone.';
+    }
+  });
+  tracker.start();
+}
+
+// ---------------------------------------------------------------- Quran speech model
+async function refreshAsr() {
+  try { state.asr = await api('/api/asr/status'); } catch { state.asr = null; }
+  return state.asr;
+}
+
+const mb = (n) => `${Math.round(n / 1e6)} MB`;
+function asrSetupHtml(st, needed) {
+  const stateLine = !st ? '<div class="notice notice--error">Could not reach the Noor server.</div>'
+    : st.downloading ? `
+      <div class="dl"><div class="dl-bar"><i style="width:${st.progress?.total ? Math.round((st.progress.done / st.progress.total) * 100) : 3}%"></i></div>
+      <small>Downloading ${esc(st.progress?.file || '')} · ${mb(st.progress?.done || 0)}${st.progress?.total ? ` of ${mb(st.progress.total)}` : ''}</small></div>`
+    : st.installed && st.runtime ? `<div class="notice notice--ok">✓ Installed and ready. Recitation checking now uses the Quran model.</div>`
+    : st.installed && !st.runtime ? `<div class="notice">The model is downloaded, but the speech runtime is missing. Stop Noor (Ctrl + C) and run <code>npm install</code> in the quran-app folder, then <code>npm start</code>.</div>`
+    : '';
+  return `
+    <div class="drawer-kicker">Precise recitation checking</div>
+    <h2>Quran speech model</h2>
+    <p class="sub">${needed && !SpeechTracker.supported ? 'This browser has no speech recognition of its own. ' : ''}A free speech model trained on Quran recitation, running on your own computer. It hears Quranic words far more exactly than the browser's general Arabic recogniser, so wrong and skipped words are caught much more reliably. It works in every browser and your voice never leaves your computer.</p>
+    <ul class="steps">
+      <li>One download of about 110 MB (from Hugging Face).</li>
+      <li>Fine on most laptops; each phrase takes well under a second to check.</li>
+      <li>Checks words and letters. It does not judge harakat or tajweed – no app can do that reliably yet.</li>
+    </ul>
+    ${st?.error ? `<div class="notice notice--error">${esc(st.error)}</div>` : ''}
+    ${st && !st.runtime && !st.installed ? `<div class="notice">First, the speech runtime is needed: stop Noor (Ctrl + C), run <code>npm install</code> in the quran-app folder, then <code>npm start</code>.</div>` : ''}
+    ${stateLine}
+    <div class="modal-actions">
+      ${st?.installed ? '<button class="btn" data-asr="remove">Remove model</button>' : ''}
+      ${st && !st.installed && !st.downloading ? `<button class="btn btn--primary" data-asr="download" ${st.runtime ? '' : 'disabled'}>Download model (110 MB)</button>` : ''}
+      ${needed && SpeechTracker.supported && !(st?.installed && st?.runtime) ? '<button class="btn" data-asr="browser">Use browser recognition for now</button>' : ''}
+      <button class="btn ${st?.installed ? 'btn--primary' : ''}" data-close>${st?.installed ? 'Done' : 'Close'}</button>
+    </div>`;
+}
+
+async function showAsrSetup(needed = false) {
+  showModal('<div id="asrSetup"><div class="loading-msg"><span class="spinner"></span>Checking…</div></div>');
+  state.asrSetupNeeded = needed;
+  const paint = async () => {
+    const el = $('#asrSetup');
+    if (!el) return clearInterval(state.asrPoll);
+    const st = await refreshAsr();
+    if (!$('#asrSetup')) return;
+    el.innerHTML = asrSetupHtml(st, needed);
+    if (!st?.downloading) clearInterval(state.asrPoll), (state.asrPoll = null);
+  };
+  await paint();
+  if (state.asr?.downloading && !state.asrPoll) state.asrPoll = setInterval(paint, 700);
+  state.asrPaint = paint;
+}
+
+async function asrAction(act) {
+  if (act === 'download') {
+    await fetch('/api/asr/download', { method: 'POST' });
+    clearInterval(state.asrPoll);
+    state.asrPoll = setInterval(state.asrPaint, 700);
+    state.asrPaint();
+  } else if (act === 'remove') {
+    await fetch('/api/asr/remove', { method: 'POST' });
+    state.asrPaint();
+  } else if (act === 'browser') {
+    state.settings.engine = 'browser';
+    saveSettings();
+    closeModal();
+    toast('Using the browser\'s speech recognition. You can switch in Settings.');
+  }
+}
+
 // ---------------------------------------------------------------- modal
 function showModal(html) {
+  const prev = state.onModalClose;
+  state.onModalClose = null;
+  prev?.();
   if (state.maqam.panel === 'solo') stopMaqamSolo();
   state.maqam.panel = null;
   $('#modalCard').innerHTML = html;
@@ -826,6 +1009,9 @@ function showModal(html) {
 }
 function closeModal() {
   $('#modal').hidden = true;
+  const onClose = state.onModalClose;
+  state.onModalClose = null;
+  onClose?.();
   if (state.maqam.panel) {
     if (state.maqam.panel === 'solo') stopMaqamSolo();
     state.maqam.panel = null;
@@ -849,7 +1035,11 @@ function showSettings() {
     <div class="field"><label for="setFs">Arabic text size</label>
       <input id="setFs" type="range" min="24" max="52" step="2" value="${s.fontSize}" data-set="fontSize"></div>
     <div class="field"><label for="setRc">Reciter for listening</label>
-      <select id="setRc" data-set="reciter">${opt('ar.alafasy', 'Mishary Alafasy', s.reciter)}${opt('ar.husary', 'Mahmoud Khalil Al-Husary', s.reciter)}${opt('ar.minshawi', 'Muhammad Al-Minshawi', s.reciter)}${opt('ar.abdurrahmaansudais', 'Abdur-Rahman As-Sudais', s.reciter)}</select></div>
+      <select id="setRc" data-set="reciter">${state.reciters.map((r) => opt(r.id, `${esc(r.name)} · ${esc(r.arabic)}`, s.reciter)).join('')}</select></div>
+    <div class="field"><label for="setEn">Recitation checking<small>${state.asr?.installed && state.asr?.runtime ? 'Quran model installed ✓' : 'Quran model not installed'} · <a href="#" data-open-asr>set up</a></small></label>
+      <select id="setEn" data-set="engine">${opt('auto', 'Best available', s.engine)}${opt('quran', 'Quran model (precise)', s.engine)}${opt('browser', 'Browser speech (Chrome/Edge)', s.engine)}</select></div>
+    <div class="field"><label for="setSt">Strictness<small>How exactly each word must match</small></label>
+      <select id="setSt" data-set="strictness">${opt('gentle', 'Gentle (beginners)', s.strictness)}${opt('normal', 'Normal', s.strictness)}${opt('strict', 'Strict (huffaz, exams)', s.strictness)}</select></div>
     <div class="field"><label for="setMq">Maqam detection<small>Shows the maqam while you recite or listen</small></label>
       <select id="setMq" data-set="maqam">${opt('true', 'On', s.maqam)}${opt('false', 'Off', s.maqam)}</select></div>
     <div class="field"><label for="setTh">Theme</label>
@@ -901,6 +1091,7 @@ function bindEvents() {
   $('#view').addEventListener('click', (e) => {
     const mq = e.target.closest('[data-mq-open]');
     if (mq) return openMaqamPanel(mq.dataset.mqOpen);
+    if (e.target.closest('[data-anywhere]')) return reciteAnywhere();
     const hero = e.target.closest('[data-hero]');
     if (hero) {
       if (hero.dataset.hero === 'recite') startRecitation(1);
@@ -926,6 +1117,19 @@ function bindEvents() {
   $('#micBtn').addEventListener('click', () => stopRecitation(true));
   $('#hifzToggle').addEventListener('change', (e) => { $('#view').classList.toggle('hifz', e.target.checked); markAhead(); });
 
+  $('#view').addEventListener('change', (e) => {
+    if (e.target.id !== 'heroReciter') return;
+    state.settings.reciter = e.target.value;
+    saveSettings();
+    const p = state.playing;
+    if (p) { stopAudio(); playAyah(p.ayah, p.continuous); } // restart this ayah with the new voice
+    toast(`Reciter: ${reciterName()}`);
+  });
+  audio().addEventListener('error', () => {
+    if (!state.playing) return;
+    toast(`${reciterName()}'s audio could not be loaded for this ayah. Try another reciter.`, 'error');
+    stopAudio();
+  });
   audio().addEventListener('ended', () => {
     const p = state.playing;
     if (p?.continuous && state.surah?.number === p.surah && p.ayah < state.surah.verses.length) playAyah(p.ayah + 1, true);
@@ -954,12 +1158,16 @@ function bindEvents() {
       if (s && a) { goToRef(`${s}:${a}`); openNotes(s, a).catch((err) => toast(err.message, 'error')); }
       return;
     }
+    if (e.target.closest('[data-help="free-ai"]')) { e.preventDefault(); return showFreeAiHelp(); }
     const jump = e.target.closest('[data-tab-jump]');
     if (jump && state.drawer) { state.drawer.tab = jump.dataset.tabJump; syncDrawerControls(); renderDrawerBody(); }
   });
 
   $('#modal').addEventListener('click', (e) => {
     if (e.target === $('#modal') || e.target.closest('[data-close]')) return closeModal();
+    const asrBtn = e.target.closest('[data-asr]');
+    if (asrBtn) return asrAction(asrBtn.dataset.asr);
+    if (e.target.closest('[data-open-asr]')) { e.preventDefault(); return showAsrSetup(); }
     const mqOpen = e.target.closest('[data-mq-open]');
     if (mqOpen) return openMaqamPanel(mqOpen.dataset.mqOpen);
     const mqAct = e.target.closest('[data-mq]');
@@ -1007,9 +1215,13 @@ async function boot() {
   applySettings();
   bindEvents();
   try {
-    const [surahs, health] = await Promise.all([api('/api/surahs'), api('/api/health').catch(() => ({ ai: false }))]);
+    const [surahs, health, reciters] = await Promise.all([api('/api/surahs'), api('/api/health').catch(() => ({ ai: false })), api('/api/reciters').catch(() => [])]);
     state.surahs = surahs;
+    state.reciters = reciters;
+    if (reciters.length && !reciters.some((r) => r.id === state.settings.reciter)) state.settings.reciter = reciters[0].id;
     state.ai = health.ai;
+    state.notesEngine = health.notesEngine;
+    refreshAsr();
   } catch (err) {
     $('#view').innerHTML = `<div class="notice notice--error">Could not reach the Noor server: ${esc(err.message)}</div>`;
     return;

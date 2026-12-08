@@ -18,9 +18,9 @@ export const SCORE = {
 export const CLOSE_THRESHOLD = 0.75;
 export const EXACT_THRESHOLD = 0.99;
 
-function pairScore(sim) {
+function pairScore(sim, close = CLOSE_THRESHOLD) {
   if (sim >= EXACT_THRESHOLD) return { s: SCORE.exact, type: 'match' };
-  if (sim >= CLOSE_THRESHOLD) return { s: SCORE.close, type: 'close' };
+  if (sim >= close) return { s: SCORE.close, type: 'close' };
   return { s: SCORE.subBase + sim, type: 'sub' };
 }
 
@@ -30,10 +30,12 @@ function pairScore(sim) {
  * @param {string[]} heard      recognised words to place
  * @param {object}   [opt]
  * @param {number}   [opt.lookahead=30] how far past startPos a skip may reach
+ * @param {number}   [opt.close] similarity from which a word counts as a near match (amber) rather than a mistake
  * @returns {{ops: Array<{type:string,e:number|null,h:string|null,sim:number}>, endPos:number, score:number}}
  */
 export function align(expected, startPos, heard, opt = {}) {
   const lookahead = opt.lookahead ?? 30;
+  const close = opt.close ?? CLOSE_THRESHOLD;
   const n = heard.length;
   const m = Math.max(0, Math.min(expected.length - startPos, n + lookahead));
   if (n === 0) return { ops: [], endPos: startPos, score: 0 };
@@ -50,7 +52,7 @@ export function align(expected, startPos, heard, opt = {}) {
     for (let j = 1; j <= m; j++) {
       const sim = similarity(expected[startPos + j - 1], heard[i - 1]);
       sims[i - 1][j - 1] = sim;
-      const diag = dp[i - 1][j - 1] + pairScore(sim).s;
+      const diag = dp[i - 1][j - 1] + pairScore(sim, close).s;
       const ins = dp[i - 1][j] + SCORE.gap;
       const del = dp[i][j - 1] + SCORE.gap;
       // Tie-break: prefer treating a heard word as extra (ins) over accusing a
@@ -71,7 +73,7 @@ export function align(expected, startPos, heard, opt = {}) {
     const b = bt[i][j];
     if (b === 1) {
       const sim = sims[i - 1][j - 1];
-      ops.push({ type: pairScore(sim).type, e: startPos + j - 1, h: heard[i - 1], sim });
+      ops.push({ type: pairScore(sim, close).type, e: startPos + j - 1, h: heard[i - 1], sim });
       i--; j--;
     } else if (b === 2) {
       ops.push({ type: 'ins', e: null, h: heard[i - 1], sim: 0 });

@@ -2,7 +2,7 @@
   "name": "noor-quran-companion",
   "version": "1.0.0",
   "private": true,
-  "description": "AI Quran companion: follows your recitation word by word, flags mistakes and forgotten words, and builds colourful tafsir notes for any ayah.",
+  "description": "Quran companion: follows your recitation word by word, flags mistakes and forgotten words, tests your hifz, colours tajweed, and builds free tafsir notes for any ayah.",
   "type": "module",
   "main": "server.js",
   "scripts": {
@@ -17,5 +17,8 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "quran-json": "^3.1.2",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "onnxruntime-node": "1.31.1"
   }
 }

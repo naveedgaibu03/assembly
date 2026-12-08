@@ -2,7 +2,7 @@
 // wrong, skipped or prompted, and where the reciter currently is.
 // Pure logic – no DOM, no speech API – so it can be unit tested.
 
-import { align, locate } from './aligner.js';
+import { align, locate, CLOSE_THRESHOLD } from './aligner.js';
 import { splitTranscript, similarity } from './arabic.js';
 
 export const STATUS = {
@@ -24,8 +24,9 @@ export class RecitationSession {
    * @param {Array<{text:string, surah:number, ayah:number}>} words expected words in order
    * @param {number} startIndex word index to start tracking from
    */
-  constructor(words, startIndex = 0) {
+  constructor(words, startIndex = 0, { closeThreshold = CLOSE_THRESHOLD } = {}) {
     this.words = words;
+    this.close = closeThreshold;    // stricter with a Quran-trained recogniser
     this.expected = words.map((w) => w.text);
     this.status = words.map(() => STATUS.PENDING);
     this.heardFor = words.map(() => null); // what was heard instead (mistakes)
@@ -78,7 +79,7 @@ export class RecitationSession {
     const heard = this.stripOpening([...this.carry, ...fresh]);
     this.carry = [];
     if (!heard.length) return [];
-    let r = align(this.expected, this.pos, heard);
+    let r = align(this.expected, this.pos, heard, { close: this.close });
     let matched = r.ops.filter((o) => o.type === 'match' || o.type === 'close').length;
 
     // Nothing lined up near the current position: the reciter may have jumped
@@ -90,7 +91,7 @@ export class RecitationSession {
       if (found && Math.abs(found.start - this.pos) > 0) {
         this.events.push({ type: 'jump', from: this.pos, to: found.start, at: now });
         this.pos = found.start;
-        r = align(this.expected, this.pos, this.unmatchedRun.slice(-6), { lookahead: 4 });
+        r = align(this.expected, this.pos, this.unmatchedRun.slice(-6), { lookahead: 4, close: this.close });
         matched = r.ops.filter((o) => o.type === 'match' || o.type === 'close').length;
         this.unmatchedRun = [];
       } else {
@@ -155,7 +156,7 @@ export class RecitationSession {
     if (!carry.length || this.finished) return;
     const sim = similarity(this.expected[this.pos], carry[0]);
     if (sim >= 0.4) {
-      this.apply({ type: sim >= 0.75 ? 'close' : 'sub', e: this.pos, h: carry[0], sim }, now);
+      this.apply({ type: sim >= this.close ? 'close' : 'sub', e: this.pos, h: carry[0], sim }, now);
       this.pos += 1;
     }
   }
@@ -164,7 +165,7 @@ export class RecitationSession {
   preview(transcript) {
     const heard = splitTranscript(transcript);
     if (!heard.length) { this.previewPos = this.pos; return []; }
-    const r = align(this.expected, this.pos, heard);
+    const r = align(this.expected, this.pos, heard, { close: this.close });
     const matched = r.ops.filter((o) => o.type === 'match' || o.type === 'close').length;
     this.previewPos = matched ? r.endPos : this.pos;
     return r.ops;

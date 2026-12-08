@@ -8,6 +8,9 @@ import { Readable } from 'node:stream';
 import { listSurahs, getSurah, getAyah } from './lib/quran.js';
 import { createTafsirStore, TAFSIRS } from './lib/tafsir.js';
 import { createNotesService } from './lib/notes.js';
+import { publicList, orderedSources, sourceUrl, markWorking } from './lib/reciters.js';
+import { createAsr } from './lib/asr.js';
+import { findAyah } from './lib/finder.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -16,26 +19,46 @@ const PORT = Number(process.env.PORT || 3000);
 
 const tafsirStore = createTafsirStore(CACHE);
 const notes = createNotesService({ cacheDir: CACHE, tafsirStore });
+const asr = createAsr({ dataDir: process.env.DATA_DIR || path.join(here, 'data') });
+
+// Request bodies: raw audio for recognition, small JSON otherwise.
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(Object.assign(new Error('Request too large'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 const surahList = listSurahs();
 
 // Recitation audio is relayed through this server so the browser treats it as
-// same-origin and lets the maqam detector analyse it. Only these reciters and
-// ayah numbers 1–6236 are accepted, so the relay cannot be pointed elsewhere.
-const AUDIO_BASE = process.env.AUDIO_BASE || 'https://cdn.islamic.network/quran/audio/128';
-export const RECITERS = ['ar.alafasy', 'ar.husary', 'ar.minshawi', 'ar.abdurrahmaansudais'];
-
-async function proxyAudio(req, res, reciter, n) {
-  const num = Number(n);
-  if (!RECITERS.includes(reciter) || !Number.isInteger(num) || num < 1 || num > 6236) return send(res, 404, 'Not found');
+// same-origin and lets the maqam detector analyse it. Only known reciters and
+// real ayahs are accepted, so the relay cannot be pointed anywhere else. Each
+// reciter has several candidate sources; the first that answers is used.
+async function proxyAudio(req, res, reciter, s, a) {
+  const ayah = getAyah(Number(s), Number(a));
+  const sources = orderedSources(reciter);
+  if (!ayah || !sources.length) return send(res, 404, 'Not found');
   const headers = {};
   if (req.headers.range && /^bytes=\d*-\d*$/.test(req.headers.range)) headers.range = req.headers.range;
-  let upstream;
-  try {
-    upstream = await fetch(`${AUDIO_BASE}/${reciter}/${num}.mp3`, { headers, signal: AbortSignal.timeout(20000) });
-  } catch (err) {
-    return send(res, 502, `Audio could not be loaded (${err.message})`);
+  let upstream = null, lastError = 'not found';
+  for (const src of sources) {
+    try {
+      const r = await fetch(sourceUrl(src, ayah.surah, ayah.number, ayah.global), { headers, signal: AbortSignal.timeout(15000) });
+      if (r.ok && r.body) { upstream = r; markWorking(reciter, src); break; }
+      lastError = `HTTP ${r.status}`;
+      r.body?.cancel().catch(() => {});
+    } catch (err) {
+      lastError = err.message;
+    }
   }
-  if (!upstream.ok || !upstream.body) return send(res, upstream.status === 404 ? 404 : 502, 'Audio could not be loaded');
+  if (!upstream) return send(res, 502, `Audio could not be loaded (${lastError})`);
   const out = { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=604800' };
   for (const h of ['content-length', 'content-range']) {
     const v = upstream.headers.get(h);
@@ -84,8 +107,25 @@ async function serveStatic(req, res, pathname) {
 }
 
 const routes = [
-  ['GET', /^\/api\/health$/, () => ({ ok: true, ai: notes.enabled })],
+  ['GET', /^\/api\/health$/, async () => ({ ok: true, ai: true, notesEngine: (await notes.engine()).name })],
   ['GET', /^\/api\/surahs$/, () => surahList],
+  ['GET', /^\/api\/reciters$/, () => publicList()],
+  ['GET', /^\/api\/asr\/status$/, () => asr.status()],
+  ['POST', /^\/api\/asr\/download$/, () => asr.download()],
+  ['POST', /^\/api\/asr\/remove$/, () => asr.remove()],
+  // 16 kHz mono float32 PCM, little-endian, up to 30 seconds.
+  ['POST', /^\/api\/asr\/transcribe$/, async (m, url, req) => {
+    const buf = await readBody(req, 16000 * 4 * 30);
+    if (buf.length < 16000 * 4 * 0.2 || buf.length % 4) httpError(400, 'Send 16 kHz float32 audio, at least 0.2 s long');
+    const pcm = new Float32Array(buf.length / 4);
+    for (let i = 0; i < pcm.length; i++) pcm[i] = buf.readFloatLE(i * 4);
+    return asr.transcribe(pcm);
+  }],
+  ['POST', /^\/api\/locate$/, async (m, url, req) => {
+    let text = '';
+    try { text = String(JSON.parse(await readBody(req, 8192)).text || ''); } catch { httpError(400, 'Send {"text": "..."}'); }
+    return findAyah(text) ?? { surah: 0 };
+  }],
   ['GET', /^\/api\/surah\/(\d+)$/, ([n]) => getSurah(Number(n)) ?? httpError(404, 'No such surah')],
   ['GET', /^\/api\/tafsir\/(\d+)\/(\d+)$/, async ([s, a], url) => {
     const ayah = getAyah(Number(s), Number(a)) ?? httpError(404, 'No such ayah');
@@ -99,7 +139,7 @@ const routes = [
   }],
   ['GET', /^\/api\/notes\/(\d+)\/(\d+)$/, async ([s, a], url) => {
     const ayah = getAyah(Number(s), Number(a)) ?? httpError(404, 'No such ayah');
-    return notes.get(ayah, url.searchParams.get('lang') || 'mix');
+    return notes.get(ayah, url.searchParams.get('lang') || 'mix', { prefer: url.searchParams.get('engine') });
   }],
 ];
 
@@ -111,14 +151,17 @@ function httpError(status, message) {
 
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  const audioMatch = url.pathname.match(/^\/api\/audio\/([a-z.]+)\/(\d+)\.mp3$/);
-  if (audioMatch && (req.method === 'GET' || req.method === 'HEAD')) return proxyAudio(req, res, audioMatch[1], audioMatch[2]);
+  const audioMatch = url.pathname.match(/^\/api\/audio\/([a-z.-]+)\/(\d+)\/(\d+)\.mp3$/);
+  if (audioMatch && (req.method === 'GET' || req.method === 'HEAD')) return proxyAudio(req, res, audioMatch[1], audioMatch[2], audioMatch[3]);
   if (url.pathname.startsWith('/api/')) {
+    if (req.method === 'POST' && req.headers.origin && req.headers.origin !== `http://${req.headers.host}`) {
+      return send(res, 403, { error: 'Cross-site requests are not allowed' });
+    }
     for (const [method, re, handler] of routes) {
       const m = url.pathname.match(re);
       if (m && req.method === method) {
         try {
-          return send(res, 200, await handler(m.slice(1), url));
+          return send(res, 200, await handler(m.slice(1), url, req));
         } catch (err) {
           if (!err.status) console.error(err);
           return send(res, err.status || 500, { error: err.status ? err.message : 'Something went wrong. Please try again.' });
@@ -134,6 +177,7 @@ export const server = http.createServer(async (req, res) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   server.listen(PORT, () => {
     console.log(`Noor is running at http://localhost:${PORT}`);
-    console.log(notes.enabled ? 'AI notes: enabled' : 'AI notes: disabled (set ANTHROPIC_API_KEY to enable)');
+    asr.status().then((st) => console.log(st.installed ? (st.runtime ? 'Quran speech model: installed' : 'Quran speech model: downloaded, but run "npm install" to add the speech runtime') : 'Quran speech model: not downloaded yet (download it in the app: Settings)'));
+    notes.engine().then((e) => console.log(`Notes: ${e.label}`));
   });
 }

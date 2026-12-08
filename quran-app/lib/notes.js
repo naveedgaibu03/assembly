@@ -5,8 +5,12 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { buildFreeNotes } from './free-notes.js';
 
 export const MODEL = process.env.NOTES_MODEL || 'claude-opus-5-5';
+const OLLAMA_URL = (process.env.OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/$/, '');
+// Models that write decent Urdu and follow JSON schemas well, best first.
+const OLLAMA_PREFERRED = [/qwen2\.5|qwen3/i, /gemma[23]/i, /llama3/i, /mistral|aya/i];
 
 export const NotesSchema = z.object({
   title: z.string().describe('The central message of the ayah as one short catchy line (3-8 words), e.g. "Sovereignty belongs to Allah alone"'),
@@ -48,20 +52,47 @@ Accuracy matters more than anything else:
 
 Style: these are handwritten-style study notes, so keep them short and easy to read. Use simple words and short sentences: a phrase or one sentence per list item, two or three sentences at most for "summary", "meaning" and "context". Tone: warm and respectful, the way a kind teacher explains to students. Write "Allah" (not "God"), and use ﷺ after the Prophet's name.`;
 
-export function createNotesService({ cacheDir, tafsirStore, client }) {
-  const enabled = Boolean(client) || Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_BASE_URL);
-  const anthropic = client || (enabled ? new Anthropic() : null);
+// Notes come from the best engine available:
+//   claude – with ANTHROPIC_API_KEY (paid, best quality)
+//   ollama – a free AI model running on this computer (https://ollama.com)
+//   free   – no AI at all: key points, words and references straight from
+//            the tafsir and Quran.com (always available)
+export function createNotesService({ cacheDir, tafsirStore, client, fetchImpl = fetch }) {
+  const claudeOn = Boolean(client) || Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_BASE_URL);
+  const anthropic = client || (claudeOn ? new Anthropic() : null);
   const inflight = new Map();
 
-  async function generate(ayah, lang) {
+  // Is Ollama running, and with which model? Re-checked at most once a minute.
+  let ollama = { at: 0, model: null };
+  async function ollamaModel() {
+    if (process.env.OLLAMA === 'off') return null;
+    if (Date.now() - ollama.at < 60000) return ollama.model;
+    let model = null;
+    try {
+      const r = await fetchImpl(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(1500) });
+      const names = r.ok ? ((await r.json()).models || []).map((m) => m.name) : [];
+      model = process.env.OLLAMA_MODEL && names.some((n) => n.startsWith(process.env.OLLAMA_MODEL)) ? process.env.OLLAMA_MODEL
+        : OLLAMA_PREFERRED.map((re) => names.find((n) => re.test(n))).find(Boolean) || names.find((n) => !/embed/i.test(n)) || null;
+    } catch { /* not running */ }
+    ollama = { at: Date.now(), model };
+    return model;
+  }
+
+  async function engine() {
+    if (anthropic) return { name: 'claude', label: 'Claude' };
+    const m = await ollamaModel();
+    if (m) return { name: 'ollama', label: `${m} (Ollama, on this computer)`, model: m };
+    return { name: 'free', label: 'Free notes (no AI)' };
+  }
+
+  async function prompt(ayah, lang) {
     let tafsir = null;
     try {
       tafsir = await tafsirStore.get('ibn-kathir', ayah.surah, ayah.number);
     } catch (err) {
       console.warn(`tafsir unavailable for ${ayah.surah}:${ayah.number}: ${err.message}`);
     }
-
-    const prompt = [
+    const text = [
       `Surah ${ayah.surahName} (${ayah.surahArabic}), ayah ${ayah.surah}:${ayah.number}`,
       '',
       '<ayah_arabic>', ayah.text, '</ayah_arabic>',
@@ -73,7 +104,22 @@ export function createNotesService({ cacheDir, tafsirStore, client }) {
       '',
       `Write the study notes for ayah ${ayah.surah}:${ayah.number}. Language: ${LANG[lang]} If the tafsir covers several ayahs, focus on this one.`,
     ].join('\n');
+    return { text, tafsir };
+  }
 
+  const wrap = (ayah, lang, kind, notes, tafsir, extra = {}) => ({
+    surah: ayah.surah,
+    ayah: ayah.number,
+    lang,
+    kind,
+    notes,
+    tafsir: tafsir?.text ? { source: tafsir.source, coversAyahs: tafsir.coversAyahs } : null,
+    generatedAt: new Date().toISOString(),
+    ...extra,
+  });
+
+  async function viaClaude(ayah, lang) {
+    const { text, tafsir } = await prompt(ayah, lang);
     const response = await anthropic.beta.messages.parse({
       model: MODEL,
       max_tokens: 16000,
@@ -82,39 +128,61 @@ export function createNotesService({ cacheDir, tafsirStore, client }) {
       thinking: { type: 'adaptive' },
       output_config: { effort: 'medium', format: betaZodOutputFormat(NotesSchema) },
       system: SYSTEM,
-      messages: [{ role: 'user', content: prompt }],
+      messages: [{ role: 'user', content: text }],
     });
-
     if (response.stop_reason === 'refusal') throw new Error('The notes request was declined. Please try again.');
     if (response.stop_reason === 'max_tokens') throw new Error('The notes were cut off. Please try again.');
     if (!response.parsed_output) throw new Error('Could not read the notes response.');
-
-    return {
-      surah: ayah.surah,
-      ayah: ayah.number,
-      lang,
-      notes: response.parsed_output,
-      tafsir: tafsir?.text ? { source: tafsir.source, coversAyahs: tafsir.coversAyahs } : null,
-      generatedAt: new Date().toISOString(),
-    };
+    return wrap(ayah, lang, 'ai', response.parsed_output, tafsir, { engine: 'claude' });
   }
 
-  async function get(ayah, lang = 'mix') {
+  async function viaOllama(ayah, lang, model) {
+    const { text, tafsir } = await prompt(ayah, lang);
+    const r = await fetchImpl(`${OLLAMA_URL}/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        format: z.toJSONSchema(NotesSchema),
+        options: { temperature: 0.2, num_ctx: 8192 },
+        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: text }],
+      }),
+      signal: AbortSignal.timeout(300000),
+    });
+    if (!r.ok) throw new Error(`The local AI (Ollama) returned ${r.status}.`);
+    const body = await r.json();
+    let parsed;
+    try { parsed = NotesSchema.parse(JSON.parse(body?.message?.content || '')); } catch { throw new Error('The local AI gave notes in an unexpected format.'); }
+    return wrap(ayah, lang, 'ai', parsed, tafsir, { engine: 'ollama', model });
+  }
+
+  async function get(ayah, lang = 'mix', { prefer } = {}) {
     if (!LANG[lang]) lang = 'en';
-    const file = path.join(cacheDir, 'notes', lang, `${ayah.surah}_${ayah.number}.json`);
+    const eng = prefer === 'free' ? { name: 'free' } : await engine();
+    const dir = eng.name === 'free' ? 'notes-free' : 'notes';
+    const file = path.join(cacheDir, dir, lang, `${ayah.surah}_${ayah.number}.json`);
     try {
       return { ...JSON.parse(await readFile(file, 'utf8')), cached: true };
     } catch { /* not cached */ }
-    if (!anthropic) {
-      const err = new Error('AI notes are not configured. Set ANTHROPIC_API_KEY and restart the server.');
-      err.status = 503;
-      throw err;
-    }
-    const key = `${lang}/${ayah.surah}_${ayah.number}`;
+    const key = `${dir}/${lang}/${ayah.surah}_${ayah.number}`;
     if (!inflight.has(key)) {
       inflight.set(key, (async () => {
         try {
-          const result = await generate(ayah, lang);
+          let result;
+          if (eng.name === 'claude') result = await viaClaude(ayah, lang);
+          else if (eng.name === 'ollama') {
+            try { result = await viaOllama(ayah, lang, eng.model); } catch (err) {
+              console.warn(`Ollama notes failed (${err.message}); using free notes.`);
+              result = { ...(await buildFreeNotes(ayah, lang, tafsirStore)), notice: err.message };
+              return result; // not cached, so the AI is tried again next time
+            }
+          } else result = await buildFreeNotes(ayah, lang, tafsirStore);
+          if (result.kind === 'free' && !result.tafsir && !result.notes.key_words.length) {
+            const err = new Error('Could not reach Quran.com for the tafsir. Check your internet connection and try again.');
+            err.status = 502;
+            throw err;
+          }
           await mkdir(path.dirname(file), { recursive: true });
           await writeFile(file, JSON.stringify(result, null, 2));
           return result;
@@ -126,5 +194,5 @@ export function createNotesService({ cacheDir, tafsirStore, client }) {
     return inflight.get(key);
   }
 
-  return { get, enabled: Boolean(anthropic) };
+  return { get, engine, get enabled() { return true; }, claude: Boolean(anthropic) };
 }
