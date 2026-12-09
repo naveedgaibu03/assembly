@@ -48,6 +48,17 @@ Noor listens while you recite, follows you word by word, and shows straight away
 - **Optional:** with an Anthropic API key, the notes are written by Claude instead.
 - Language: English + Urdu mixed, English only, or Urdu only. The full tafsir is always one tab away.
 
+**Mushaf page view** (📖)
+- The 604-page Madani mushaf, page for page as printed (King Fahd Complex layout): continuous text, decorated surah headers, Bismillah, ayah number markers, juz and hizb in the page header, and the page number at the foot.
+- Turn pages with the arrows, the ← → keys or a swipe. Jump to any page or juz, or type `page 50` in the search box.
+- Tajweed colours, recitation checking and hifz all work on the page: *Recite page*, or *From memory* to hide the page and reveal it as you recite. At the end, *Next page* carries on.
+- Tap an ayah number for its meaning, *Listen*, *Recite from here*, *Repeat*, *Notes & tafsir* and *Copy*.
+
+**Listen & repeat** (🔁)
+- Choose a range (an ayah, a passage or a whole page), how many times to repeat each ayah (up to 40), and how many times to go through the whole range (or until you stop).
+- **Pause for me to repeat:** after each ayah Noor waits as long as the ayah lasted, shows *Your turn – repeat it*, then plays it again. This is the classic way to memorise with a sheikh.
+- Speed 0.75×, 1×, 1.25× or 1.5×. The playing ayah is highlighted, and the player bar shows the repeat and round count, with previous, next and pause.
+
 **Listening**
 - 23 reciters, including **Yasser Al-Dossari**, Mishary Alafasy, Abdur-Rahman As-Sudais, Maher Al-Muaiqly, Saud Ash-Shuraim, Nasser Al-Qatami, Abu Bakr Ash-Shatri, Saad Al-Ghamdi, Ahmed Al-Ajmi, Fares Abbad, Al-Husary (murattal and mujawwad), Al-Minshawi (murattal and mujawwad) and Abdul Basit (murattal and mujawwad).
 - Each reciter has backup audio sources. If one server fails, the next one is tried.
@@ -172,6 +183,7 @@ quran-app/
 │       ├── app.js             UI: reader, recite bar, hifz, tajweed, notes drawer, maqam
 │       ├── tajweed.js         tajweed rules from the Uthmani text
 │       ├── hifz.js            spaced revision, weak words, streaks
+│       ├── mushaf-data.js     604-page Madani layout: page, juz and hizb starts
 │       ├── maqam/             pitch detection and maqam matching
 │       └── recitation/
 │           ├── arabic.js      normalisation and similarity
@@ -191,4 +203,5 @@ API: `GET /api/surahs`, `GET /api/surah/:n`, `GET /api/reciters`, `GET /api/audi
 - Tafsir and word-by-word meanings: Tafsir Ibn Kathir (Abridged) and others, via the [Quran.com API](https://api-docs.quran.com).
 - Recitation audio: [Islamic Network CDN](https://alquran.cloud/cdn) and [EveryAyah](https://everyayah.com).
 - Quran speech model: [Tilawi FastConformer](https://huggingface.co/muhdur/tilawi-fastconformer-quran) (CC BY 4.0), fine-tuned from NVIDIA's FastConformer.
+- Mushaf page, juz and hizb boundaries: [quran-meta](https://github.com/quran-center/quran-meta) (MIT).
 - Fonts: Amiri, Noto Nastaliq Urdu and Plus Jakarta Sans (Google Fonts).

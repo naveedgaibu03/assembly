@@ -912,3 +912,114 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   .rb-meta .maqam-chip { font-size: 11.5px; padding: 2px 9px; }
   .rb-timer { font-size: 12px; padding: 3px 8px; }
 }
+
+/* ---------------------------------------------------------------- audio player */
+.player-bar {
+  position: fixed; left: calc(var(--sidebar) + 24px); right: 24px; bottom: 20px; z-index: 29;
+  max-width: 820px; margin: 0 auto; overflow: hidden;
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(16px);
+  border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-lg); animation: rise .3s ease;
+}
+.pb-progress { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--line); }
+.pb-progress i { display: block; height: 100%; width: calc(var(--prog, 0) * 100%); background: var(--gold); transition: width .4s; }
+.pb-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pb-info b { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-info small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-turn { flex: none; font-size: 12.5px; font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 6px 12px; border-radius: 999px; animation: pulse 1.4s ease-in-out infinite; }
+.player-bar.is-turn { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+.pb-controls { display: flex; align-items: center; gap: 4px; }
+.pb-btn { width: 38px; height: 38px; border-radius: 50%; border: 0; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; flex: none; }
+.pb-btn:hover { background: var(--surface-2); }
+.pb-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pb-btn--main { width: 46px; height: 46px; background: var(--ink); color: var(--surface); }
+.pb-btn--main:hover { background: var(--ink); opacity: .88; }
+.pb-btn--main svg { width: 20px; height: 20px; fill: currentColor; }
+.pb-chip { flex: none; font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); cursor: pointer; font-variant-numeric: tabular-nums; }
+body.has-player .maqam-pill { bottom: 100px; }
+body.has-player .view { padding-bottom: 140px; }
+
+/* ---------------------------------------------------------------- listen & repeat dialog */
+.rp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin: 16px 0 6px; }
+.rp-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.rp-grid select { font: inherit; font-size: 14px; color: var(--ink); padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); }
+
+/* ---------------------------------------------------------------- mushaf page */
+.mushaf-cta { display: flex; align-items: center; gap: 14px; max-width: 520px; margin-top: 14px; }
+.mushaf-cta .ico { font-size: 28px; }
+.mushaf-cta b { display: block; }
+.mushaf-cta small { color: var(--muted); }
+.m-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; max-width: 860px; margin: 0 auto 14px; }
+.m-nav { display: flex; align-items: center; gap: 8px; }
+.m-jump { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.m-jump input { width: 64px; font: inherit; font-weight: 700; text-align: center; color: var(--ink); padding: 7px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+#juzSelect { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
+.m-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.m-arrow { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding-bottom: 3px; }
+.m-arrow:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.m-arrow:disabled { opacity: .35; cursor: default; }
+
+.mushaf-wrap { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.m-side { width: 46px; height: 46px; font-size: 28px; flex: none; position: sticky; top: 50%; }
+.mushaf-page {
+  --paper: #fffaf0; --frame: #b8892f;
+  position: relative; width: min(760px, 100%); padding: 22px 30px 18px; color: #1d1a14;
+  background: var(--paper); border-radius: 10px; box-shadow: var(--shadow-lg);
+  border: 1px solid color-mix(in srgb, var(--frame) 55%, transparent);
+  outline: 3px double color-mix(in srgb, var(--frame) 70%, transparent); outline-offset: -12px;
+}
+:root[data-theme="dark"] .mushaf-page { --paper: #1b1915; --frame: #c9a24b; color: #ece4d2; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mushaf-page { --paper: #1b1915; --frame: #c9a24b; color: #ece4d2; } }
+.m-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; padding: 6px 10px 10px; border-bottom: 1px solid color-mix(in srgb, var(--frame) 45%, transparent); }
+.m-head > span { display: flex; flex-direction: column; }
+.m-head b { font-family: var(--arabic); font-weight: 400; font-size: 20px; color: var(--frame); line-height: 1.4; }
+.m-head small { font-size: 11.5px; color: var(--muted); }
+.m-name { text-align: right; align-items: flex-end; }
+.m-body { padding: 10px 6px 4px; }
+.m-text { margin: 0; direction: rtl; text-align: justify; text-align-last: center; font-family: var(--arabic); font-size: var(--quran-size); line-height: 2.25; word-spacing: .04em; }
+.m-text .w { padding: 0 .06em; }
+.mushaf-page .ayah {
+  display: inline; position: static; margin: 0; padding: 0; background: none; border: 0; border-radius: 6px; box-shadow: none;
+  transition: background .25s;
+}
+.mushaf-page .ayah:hover { box-shadow: none; }
+.mushaf-page .ayah.is-playing { background: color-mix(in srgb, var(--gold) 20%, transparent); box-shadow: none; border: 0; }
+.mushaf-page .ayah.is-reciting { border: 0; }
+.mushaf-page .ayah.flash { animation: mflash 1.8s ease; }
+@keyframes mflash { 0%, 60% { background: color-mix(in srgb, var(--gold) 30%, transparent); } }
+.m-end {
+  display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; margin: 0 .12em; padding: 0 .1em; vertical-align: .1em;
+  font-family: var(--arabic); font-size: .6em; line-height: 1; color: var(--frame); cursor: pointer;
+  background: none; border: 1.5px solid color-mix(in srgb, var(--frame) 70%, transparent); border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 3px color-mix(in srgb, var(--frame) 35%, transparent);
+}
+.m-end:hover { background: color-mix(in srgb, var(--frame) 15%, transparent); }
+.m-banner {
+  margin: 12px 0 6px; padding: 8px 12px 6px; text-align: center; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--frame) 60%, transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--frame) 12%, transparent) 30%, color-mix(in srgb, var(--frame) 12%, transparent) 70%, transparent);
+  outline: 1px solid color-mix(in srgb, var(--frame) 30%, transparent); outline-offset: 3px;
+}
+.m-banner-ar { display: block; font-family: var(--arabic); font-size: calc(var(--quran-size) * .8); color: var(--frame); line-height: 1.6; }
+.m-banner small { font-size: 11.5px; color: var(--muted); }
+.m-bismillah { text-align: center; font-family: var(--arabic); font-size: calc(var(--quran-size) * .9); line-height: 2; margin: 2px 0; }
+.m-foot { display: flex; justify-content: center; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--frame) 45%, transparent); }
+.m-foot span { min-width: 38px; height: 30px; padding: 0 10px; display: grid; place-items: center; font-family: var(--arabic); font-size: 17px; color: var(--frame); border: 1px solid color-mix(in srgb, var(--frame) 60%, transparent); border-radius: 999px; }
+.m-hint { text-align: center; font-size: 12.5px; color: var(--muted); margin: 12px 0 0; }
+.ayah-menu { width: min(360px, calc(100vw - 20px)); }
+.am-tr { margin: 8px 0 12px; font-size: 14px; line-height: 1.55; color: var(--ink); max-height: 180px; overflow: auto; }
+.am-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.am-actions .btn svg { width: 15px; height: 15px; }
+
+@media (max-width: 900px) {
+  .player-bar { left: 10px; right: 10px; bottom: 10px; padding: 10px 10px 10px 14px; gap: 6px; flex-wrap: wrap; }
+  .pb-info { flex-basis: calc(100% - 100px); }
+  .pb-turn { order: 5; flex-basis: 100%; text-align: center; }
+  .pb-controls { margin-right: auto; }
+  body.has-player .maqam-pill { bottom: 130px; }
+  .m-side { display: none; }
+  .mushaf-page { padding: 14px 14px 12px; outline-offset: -7px; }
+  .m-toolbar { justify-content: center; }
+  .m-actions { justify-content: center; }
+  .rp-grid { grid-template-columns: 1fr; }
+}

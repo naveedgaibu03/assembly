@@ -38,7 +38,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="search" type="search" placeholder="Search surah or go to 2:255" autocomplete="off">
+        <input id="search" type="search" placeholder="Search surah, 2:255 or page 50" autocomplete="off">
       </div>
       <nav class="surah-list" id="surahList" aria-label="Surahs"></nav>
     </aside>
@@ -127,6 +127,23 @@
     </div>
 
     <!-- Maqam of the reciter while listening -->
+    <section class="player-bar" id="playerBar" hidden aria-label="Audio player">
+      <div class="pb-progress" id="pbProgress"><i></i></div>
+      <div class="pb-info">
+        <b id="pbTitle"></b>
+        <small id="pbSub"></small>
+      </div>
+      <span class="pb-turn" id="pbTurn" hidden>🎙 Your turn – repeat it</span>
+      <div class="pb-controls">
+        <button class="pb-btn" data-pb="prev" aria-label="Previous ayah"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-9 6 9 6z"/></svg></button>
+        <button class="pb-btn pb-btn--main" data-pb="toggle" aria-label="Play or pause"></button>
+        <button class="pb-btn" data-pb="next" aria-label="Next ayah"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l9 6-9 6z"/></svg></button>
+      </div>
+      <button class="pb-chip" data-pb="speed" title="Playback speed">1×</button>
+      <button class="pb-btn" data-pb="repeat" title="Listen &amp; repeat settings" aria-label="Repeat settings"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+      <button class="pb-btn" data-pb="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </section>
+
     <button class="maqam-pill" id="maqamPill" hidden title="Maqam of this recitation – tap for details">
       <span class="eq"><i></i><i></i><i></i></span><span id="maqamPillText">Detecting maqam…</span>
     </button>
