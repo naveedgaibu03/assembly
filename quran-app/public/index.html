@@ -50,27 +50,46 @@
 
     <!-- Live recitation bar -->
     <section class="recite-bar" id="reciteBar" hidden aria-live="polite">
-      <button class="mic" id="micBtn" aria-label="Stop reciting">
-        <span class="mic-ring"></span>
-        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-      </button>
-      <div class="recite-info">
-        <div class="recite-status"><span id="reciteStatus">Listening… begin reciting</span>
-          <span class="engine-badge" id="engineBadge"></span>
-          <button class="maqam-chip" id="maqamChip" hidden title="Maqam you are reciting in – tap for details"><i>🎵</i><b>Maqam…</b></button>
+      <div class="rb-progress" aria-hidden="true"><i></i></div>
+      <div class="rb-main">
+        <button class="mic" id="micBtn" aria-label="Stop reciting">
+          <span class="mic-ring"></span>
+          <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <div class="recite-info">
+          <div class="recite-status">
+            <span class="rb-live"><i></i><b></b></span>
+            <span id="reciteStatus">Begin reciting</span>
+          </div>
+          <div class="heard" id="heard" dir="rtl" lang="ar"></div>
+          <div class="rb-meta">
+            <span class="engine-badge" id="engineBadge"></span>
+            <button class="maqam-chip" id="maqamChip" hidden title="Maqam you are reciting in – tap for details"><i>🎵</i><b>Maqam…</b></button>
+          </div>
         </div>
-        <div class="heard" id="heard" dir="rtl" lang="ar"></div>
+        <div class="rb-timer" id="rbTimer" title="Time">0:00</div>
       </div>
-      <div class="recite-stats">
-        <span class="chip chip--ok" title="Correct words"><i>✓</i><b id="stCorrect">0</b></span>
-        <span class="chip chip--bad" title="Mistakes"><i>✗</i><b id="stMistake">0</b></span>
-        <span class="chip chip--skip" title="Skipped / forgotten"><i>⤼</i><b id="stSkip">0</b></span>
-        <span class="chip chip--hint" title="Hints given"><i>💡</i><b id="stHint">0</b></span>
+      <div class="rb-bottom">
+        <div class="rstats" role="group" aria-label="Recitation results">
+          <div class="rstat rstat--acc" title="Accuracy so far">
+            <span class="acc-ring" id="accRing"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5"/><circle class="val" cx="18" cy="18" r="15.5" pathLength="100"/></svg></span>
+            <span><b id="stAcc">–</b><small>Accuracy</small></span>
+          </div>
+          <div class="rstat rstat--ok" title="Words recited correctly"><b id="stCorrect">0</b><small>Correct</small></div>
+          <div class="rstat rstat--bad" title="Wrong words"><b id="stMistake">0</b><small>Mistakes</small></div>
+          <div class="rstat rstat--skip" title="Skipped or forgotten words"><b id="stSkip">0</b><small>Skipped</small></div>
+          <div class="rstat rstat--hint" title="Words the app had to show you"><b id="stHint">0</b><small>Hints</small></div>
+        </div>
+        <div class="rb-actions">
+          <label class="rb-toggle" title="Hide the text and reveal each word as you recite it">
+            <input type="checkbox" id="hifzToggle">
+            <svg class="eye-on" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            <span>Hifz</span>
+          </label>
+          <button class="rb-finish" id="stopBtn"><i></i>Finish</button>
+        </div>
       </div>
-      <label class="switch" title="Hide the text and reveal each word as you recite it">
-        <input type="checkbox" id="hifzToggle"><span></span><em>Hifz<span class="long"> mode</span></em>
-      </label>
-      <button class="btn btn--ghost" id="stopBtn">Finish</button>
     </section>
 
     <div class="hint-bubble" id="hintBubble" hidden>

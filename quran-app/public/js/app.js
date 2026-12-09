@@ -493,7 +493,10 @@ function startRecitation(fromAyah = 1, opts = {}) {
   updateStats();
   setCurrent(session.pos);
   tracker.start();
-  state.stuckTimer = setInterval(checkStuck, 400);
+  session.startedAt = Date.now();
+  for (const id of ['#stCorrect', '#stMistake', '#stSkip', '#stHint']) { $(id).textContent = '0'; $(id).dataset.v = '0'; }
+  tickTimer();
+  state.stuckTimer = setInterval(() => { tickTimer(); checkStuck(); }, 400);
   startMaqamRecite();
 }
 
@@ -544,7 +547,7 @@ function setCurrent(i) {
   const r = el.getBoundingClientRect();
   const bar = $('#reciteBar').getBoundingClientRect();
   if (r.top < 90 || r.bottom > bar.top - 30) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  $('#reciteStatus').textContent = `Listening · ayah ${ayah} of ${state.surah.verses.length}`;
+  $('#reciteStatus').textContent = `${state.surah.transliteration} · Ayah ${ayah} of ${state.surah.verses.length}`;
 }
 
 // In hifz mode, ayahs after the current one stay hidden.
@@ -555,12 +558,35 @@ function markAhead() {
   $$('#ayahs .ayah').forEach((a) => a.classList.toggle('is-ahead', Number(a.dataset.ayah) > cur));
 }
 
+function setStat(sel, v) {
+  const el = $(sel);
+  if (el.dataset.v === String(v)) return;
+  const grew = Number(v) > Number(el.dataset.v || 0);
+  el.textContent = v;
+  el.dataset.v = v;
+  if (grew) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+
+function tickTimer() {
+  const s = state.session;
+  if (!s) return;
+  const t = Math.floor((Date.now() - s.startedAt) / 1000);
+  $('#rbTimer').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+}
+
 function updateStats() {
   const sum = state.session.summary();
-  $('#stCorrect').textContent = sum.correct + sum.close;
-  $('#stMistake').textContent = sum.mistakes;
-  $('#stSkip').textContent = sum.skipped;
-  $('#stHint').textContent = state.session.hinted.size;
+  const s = state.session;
+  setStat('#stCorrect', sum.correct + sum.close);
+  setStat('#stMistake', sum.mistakes);
+  setStat('#stSkip', sum.skipped);
+  setStat('#stHint', s.hinted.size);
+  $('#stAcc').textContent = sum.total ? `${sum.accuracy}%` : '–';
+  const ring = $('#accRing');
+  ring.style.setProperty('--acc', sum.total ? sum.accuracy : 0);
+  ring.style.setProperty('--acc-c', sum.accuracy >= 90 ? 'var(--ok)' : sum.accuracy >= 70 ? 'var(--close)' : 'var(--bad)');
+  const end = s.stopAt ?? state.words.length;
+  $('#reciteBar').style.setProperty('--prog', Math.min(1, Math.max(0, (s.pos - s.startIndex) / Math.max(1, end - s.startIndex))));
 }
 
 // The reciter has paused: reveal the next word, then a little more.
